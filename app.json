@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "flowwise",
+    "name": "FlowWise",
     "slug": "flowwise",
     "scheme": "flowwise",
     "version": "1.0.0",
@@ -8,19 +8,22 @@
       "expo-router",
       "expo-sqlite",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-notifications",
+      "expo-web-browser"
     ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0D0F14"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.flowwise.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -28,7 +31,8 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.flowwise.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"

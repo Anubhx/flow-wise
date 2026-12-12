@@ -179,7 +179,7 @@ Respond ONLY with valid JSON in this exact format, no other text:
 
   // ── 4. Fetch ──────────────────────────────────────────────────
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${API.gemini.model}:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${API.gemini.model}:generateContent`;
 
     const requestBody = {
       contents: [
@@ -195,18 +195,17 @@ Respond ONLY with valid JSON in this exact format, no other text:
         // Set to 1024 so output has room after thinking finishes.
         maxOutputTokens: 1024,
         responseMimeType: 'application/json',
-      },
-      // Disable thinking for this task — nudges are simple, don't need CoT.
-      // This eliminates the 477-token thinking overhead entirely.
-      // Gemini 2.5 Flash supports thinkingConfig to turn it off.
-      thinkingConfig: {
-        thinkingBudget: 0,
+        // Nudges are simple — turn thinking off so the whole token budget goes to the answer.
+        // (thinkingConfig must live inside generationConfig or the API ignores it.)
+        thinkingConfig: {
+          thinkingBudget: 0,
+        },
       },
     };
 
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify(requestBody),
     });
 

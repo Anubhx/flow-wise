@@ -1,4 +1,5 @@
 import { MOOD, BUDGET } from '@/constants';
+import { dayKey, parseDayKey, weekStartKey } from '@/utils/date';
 
 export interface DaySpend {
   date: string; // ISO date YYYY-MM-DD
@@ -55,32 +56,25 @@ export function getMoodScoreRange(score: number) {
 }
 
 /**
- * Get the Monday of the current week (ISO format YYYY-MM-DD).
+ * Get the Monday of the current week (local time, YYYY-MM-DD).
  */
 export function getWeekStart(): string {
-  const now = new Date();
-  const day = now.getDay(); // 0=Sun
-  const diff = day === 0 ? -6 : 1 - day; // Monday
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + diff);
-  monday.setHours(0, 0, 0, 0);
-  return monday.toISOString().split('T')[0];
+  return weekStartKey();
 }
 
 /**
- * Generate a 7-element array for the current Mon–Sun week,
+ * Generate a 7-element array for the current Mon–Sun week (local time),
  * each item having a date and whether it falls in the future.
  */
 export function getWeekDays(): { date: string; label: string; isFuture: boolean }[] {
-  const weekStart = getWeekStart();
-  const start = new Date(weekStart);
+  const start = parseDayKey(weekStartKey());
   const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const today = new Date().toISOString().split('T')[0];
+  const today = dayKey();
 
   return labels.map((label, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = dayKey(d);
     return { date: dateStr, label, isFuture: dateStr > today };
   });
 }

@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '@/store/useAuthStore';
+import { BANKS } from '@/utils/banks';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, APP, ONBOARDING } from '@/constants';
 
 export default function SettingsScreen() {
@@ -23,7 +24,8 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <InfoRow label="Full Name" value={profile?.name ?? '—'} />
           <InfoRow label="Email" value={profile?.email || '—'} />
-          <InfoRow label="Persona" value={persona?.label ?? '—'} last />
+          <InfoRow label="Persona" value={persona?.label ?? '—'} />
+          <InfoRow label="Main bank" value={BANKS.find(b => b.id === profile?.bank)?.name ?? '—'} last />
         </View>
 
         <Text style={styles.sectionLabel}>PREFERENCES</Text>

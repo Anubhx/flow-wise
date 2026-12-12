@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 export default function SalaryBanner() {
+  const router = useRouter();
   const today = new Date();
   const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
   const daysLeft = daysInMonth - today.getDate();
@@ -21,7 +23,7 @@ export default function SalaryBanner() {
           <Text style={styles.subtitle}>Only {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left until payday. Stay strong!</Text>
         </View>
       </View>
-      <TouchableOpacity style={styles.actionBtn}>
+      <TouchableOpacity style={styles.actionBtn} onPress={() => router.push('/profile/budget-edit')}>
         <Text style={styles.actionText}>View Budget</Text>
       </TouchableOpacity>
     </View>

@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, CATEGORIES } from '@/constants';
 
@@ -10,14 +10,16 @@ export default function TransactionDetailScreen() {
   const db = useSQLiteContext();
   const [tx, setTx] = useState<any>(null);
 
-  useEffect(() => {
-    async function loadTx() {
-      if (!id) return;
-      const result = await db.getFirstAsync(`SELECT * FROM transactions WHERE id = ?`, [parseInt(id)]);
-      setTx(result);
-    }
-    loadTx();
-  }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      async function loadTx() {
+        if (!id) return;
+        const result = await db.getFirstAsync(`SELECT * FROM transactions WHERE id = ?`, [parseInt(id)]);
+        setTx(result);
+      }
+      loadTx();
+    }, [id])
+  );
 
   const handleDelete = () => {
     Alert.alert(
@@ -97,6 +99,12 @@ export default function TransactionDetailScreen() {
 
       {/* Action row */}
       <View style={styles.footer}>
+        <TouchableOpacity
+          style={[styles.deleteButton, { borderColor: COLORS.primary, marginBottom: SPACING.sm }]}
+          onPress={() => router.push({ pathname: '/expense/add', params: { id: String(id) } })}
+        >
+          <Text style={[styles.deleteText, { color: COLORS.primary }]}>✏️ Edit</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
           <Text style={styles.deleteText}>🗑 Delete</Text>
         </TouchableOpacity>

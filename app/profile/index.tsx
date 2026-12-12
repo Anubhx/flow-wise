@@ -1,37 +1,60 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Switch, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useState, useCallback } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Alert } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useUser, useClerk } from '@clerk/clerk-expo';
 import * as ImagePicker from 'expo-image-picker';
+import { useSQLiteContext } from 'expo-sqlite';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cancelAllNotifications } from '@/services/notifications';
+import { wipeAllData } from '@/db/migrations';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, APP } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
-import { useTransactionStore } from '@/store/useTransactionStore';
-import { useGoalStore } from '@/store/useGoalStore';
-import { useBudgetStore } from '@/store/useBudgetStore';
-import { useMoodStore } from '@/store/useMoodStore';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useUser();
   const { signOut } = useClerk();
+  const db = useSQLiteContext();
 
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const profile = useAuthStore(st => st.profile);
+  const [stats, setStats] = useState({ saved: 0, activeGoals: 0, mood: null as number | null });
+
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        const g = await db.getFirstAsync<{ saved: number | null; active: number }>(
+          `SELECT SUM(saved_amount) AS saved, SUM(CASE WHEN status != 'completed' THEN 1 ELSE 0 END) AS active FROM goals`
+        );
+        const m = await db.getFirstAsync<{ score: number }>(`SELECT score FROM mood_entries ORDER BY week_start DESC LIMIT 1`);
+        setStats({ saved: g?.saved ?? 0, activeGoals: g?.active ?? 0, mood: m?.score ?? null });
+      })().catch(console.error);
+    }, [db])
+  );
 
   const handleSignOut = () => {
     Alert.alert(
       "Sign Out",
-      "Are you sure you want to sign out?",
+      "Signing out removes your expenses, budgets and goals from this device. Continue?",
       [
         { text: "Cancel", style: "cancel" },
         { 
           text: "Sign Out", 
           style: "destructive",
           onPress: async () => {
-            await signOut();
-            // Reset all stores
-            useAuthStore.getState().setProfile(null);
-            // In a real app with more logic, we'd call a reset() on each store.
-            // For now, these are the primary ones that need clearing.
+            try {
+              // All data is local to this device — wipe it so the next account
+              // never sees this user's money, budgets or goals.
+              await cancelAllNotifications();
+              await wipeAllData(db);
+              const keys = (await AsyncStorage.getAllKeys()).filter(k => k.startsWith('@flowwise/'));
+              await AsyncStorage.multiRemove(keys);
+              useAuthStore.getState().reset();
+              await signOut();
+            } catch (e) {
+              console.error('Sign out failed', e);
+              Alert.alert('Error', 'Could not sign out. Please try again.');
+              return;
+            }
             router.replace('/(auth)/sign-in');
           }
         }
@@ -63,7 +86,7 @@ export default function ProfileScreen() {
     }
   };
 
-  const userName = user?.fullName || user?.firstName || 'User';
+  const userName = profile?.name || user?.fullName || user?.firstName || 'User';
 
   return (
     <View style={styles.container}>
@@ -92,66 +115,47 @@ export default function ProfileScreen() {
           </TouchableOpacity>
           <Text style={styles.profileName}>{userName}</Text>
           <Text style={styles.profileEmail}>{user?.primaryEmailAddress?.emailAddress}</Text>
-          <View style={styles.proBadge}>
-            <Text style={styles.proText}>PRO MEMBER</Text>
-          </View>
         </View>
 
         {/* Section B: Stats Row */}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>₹70K</Text>
+            <Text style={styles.statValue}>{CURRENCY.format(stats.saved, true)}</Text>
             <Text style={styles.statLabel}>Total Saved</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>3</Text>
+            <Text style={styles.statValue}>{stats.activeGoals}</Text>
             <Text style={styles.statLabel}>Active Goals</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>82</Text>
+            <Text style={styles.statValue}>{stats.mood ?? '—'}</Text>
             <Text style={styles.statLabel}>Mood Score</Text>
           </View>
         </View>
 
-        {/* Section C: Account Settings */}
+        {/* Section C: Account */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account Settings</Text>
+          <Text style={styles.sectionTitle}>Account</Text>
           <View style={styles.cardGroup}>
-            <TouchableOpacity style={styles.row}>
+            <TouchableOpacity style={styles.row} onPress={() => router.push('/profile/personal')}>
               <Text style={styles.rowLabel}>Personal Info</Text>
-              <Text style={styles.rowValue}>{userName}</Text>
+              <Text style={styles.rowValue}>{userName} ›</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.row}>
-              <Text style={styles.rowLabel}>Linked Accounts</Text>
-              <Text style={styles.rowValue}>SBI Bank</Text>
+            <TouchableOpacity style={styles.row} onPress={() => router.push('/profile/budget-edit')}>
+              <Text style={styles.rowLabel}>Income & Budget</Text>
+              <Text style={styles.rowValue}>Edit ›</Text>
             </TouchableOpacity>
-            <View style={[styles.row, { borderBottomWidth: 0 }]}>
+            <TouchableOpacity style={styles.row} onPress={() => router.push('/profile/notifications')}>
               <Text style={styles.rowLabel}>Notifications</Text>
-              <Switch 
-                value={notificationsEnabled}
-                onValueChange={setNotificationsEnabled}
-                trackColor={{ false: COLORS.surfaceHover, true: COLORS.primary }}
-                thumbColor="#FFFFFF"
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* Section D: Preferences */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preferences</Text>
-          <View style={styles.cardGroup}>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Dark Mode</Text>
-              <Switch 
-                value={true}
-                disabled
-                trackColor={{ false: COLORS.surfaceHover, true: COLORS.primary }}
-              />
-            </View>
-            <TouchableOpacity style={[styles.row, { borderBottomWidth: 0 }]}>
-              <Text style={styles.rowLabel}>Currency</Text>
-              <Text style={styles.rowValue}>INR (₹)</Text>
+              <Text style={styles.rowValue}>Manage ›</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.row} onPress={() => router.push('/transaction/all')}>
+              <Text style={styles.rowLabel}>All Transactions</Text>
+              <Text style={styles.rowValue}>View ›</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.row, { borderBottomWidth: 0 }]} onPress={() => router.push('/profile/settings')}>
+              <Text style={styles.rowLabel}>Settings & About</Text>
+              <Text style={styles.rowValue}>›</Text>
             </TouchableOpacity>
           </View>
         </View>

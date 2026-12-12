@@ -1,6 +1,6 @@
 import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useState, useEffect } from 'react';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
@@ -15,11 +15,24 @@ const GOAL_COLORS = [
 export default function AddGoalScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
-  
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const isEdit = !!id;
+
   const [name, setName] = useState('');
   const [amountStr, setAmountStr] = useState('');
   const [icon, setIcon] = useState('🎯');
   const [selectedColor, setSelectedColor] = useState(GOAL_COLORS[0]);
+
+  useEffect(() => {
+    if (!id) return;
+    db.getFirstAsync<any>(`SELECT * FROM goals WHERE id = ?`, [Number(id)]).then(g => {
+      if (!g) return;
+      setName(g.name);
+      setAmountStr(String(g.target_amount / 100));
+      setIcon(g.icon || '🎯');
+      setSelectedColor(g.color || GOAL_COLORS[0]);
+    });
+  }, [id]);
 
   const handleSave = async () => {
     const targetAmountRupees = parseFloat(amountStr) || 0;
@@ -28,10 +41,20 @@ export default function AddGoalScreen() {
     if (!name.trim() || targetPaise <= 0) return;
 
     try {
-      await db.runAsync(
-        `INSERT INTO goals (name, target_amount, icon, color) VALUES (?, ?, ?, ?)`,
-        [name.trim(), targetPaise, icon, selectedColor]
-      );
+      if (isEdit) {
+        // status follows the numbers: raising the target re-opens a completed goal
+        await db.runAsync(
+          `UPDATE goals SET name = ?, target_amount = ?, icon = ?, color = ?,
+             status = CASE WHEN saved_amount >= ? THEN 'completed' ELSE 'active' END
+           WHERE id = ?`,
+          [name.trim(), targetPaise, icon, selectedColor, targetPaise, Number(id)]
+        );
+      } else {
+        await db.runAsync(
+          `INSERT INTO goals (name, target_amount, icon, color) VALUES (?, ?, ?, ?)`,
+          [name.trim(), targetPaise, icon, selectedColor]
+        );
+      }
       router.back();
     } catch (e) {
       console.error('Failed to add goal', e);
@@ -46,7 +69,7 @@ export default function AddGoalScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backIcon}>✕</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>New Goal</Text>
+        <Text style={styles.title}>{isEdit ? 'Edit Goal' : 'New Goal'}</Text>
         <View style={{width: 32}} />
       </View>
 
@@ -112,7 +135,7 @@ export default function AddGoalScreen() {
           onPress={handleSave}
           disabled={!isValid}
         >
-          <Text style={styles.saveButtonText}>Create Goal</Text>
+          <Text style={styles.saveButtonText}>{isEdit ? 'Save Changes' : 'Create Goal'}</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>

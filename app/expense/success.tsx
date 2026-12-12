@@ -1,10 +1,12 @@
 import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
 import { useEffect, useRef } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, STRINGS } from '@/constants';
 
 export default function SuccessScreen() {
   const router = useRouter();
+  const { type } = useLocalSearchParams<{ type?: string }>();
+  const isIncome = type === 'income';
   const rotateAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -28,9 +30,8 @@ export default function SuccessScreen() {
           <Text style={styles.iconText}>✓</Text>
         </Animated.View>
         
-        {/* Placeholder text, should ideally fetch latest or pass params */}
-        <Text style={styles.title}>Expense Added!</Text>
-        <Text style={styles.subtitle}>Your budget has been updated.</Text>
+        <Text style={styles.title}>{isIncome ? 'Income Added!' : 'Expense Added!'}</Text>
+        <Text style={styles.subtitle}>{isIncome ? 'Your balance has been updated.' : 'Your budget has been updated.'}</Text>
       </View>
 
       <View style={styles.footer}>

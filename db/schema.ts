@@ -43,6 +43,14 @@ export const SCHEMA = {
       created_at TEXT DEFAULT (datetime('now'))
     );
   `,
+  goal_contributions: `
+    CREATE TABLE IF NOT EXISTS goal_contributions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id INTEGER NOT NULL,
+      amount INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `,
   mood_entries: `
     CREATE TABLE IF NOT EXISTS mood_entries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

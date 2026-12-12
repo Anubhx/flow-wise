@@ -17,7 +17,7 @@ import {
 import { SQLiteProvider } from 'expo-sqlite';
 
 import { COLORS } from '@/constants';
-import { SCHEMA } from '@/db/schema';
+import { migrateDb } from '@/db/migrations';
 import { useAuthStore } from '@/store/useAuthStore';
 
 /** Token cache for Clerk using Expo SecureStore */
@@ -40,36 +40,6 @@ const tokenCache = {
     }
   },
 };
-
-/** Run migrations inside SQLiteProvider's onInit callback */
-async function migrateDb(db: import('expo-sqlite').SQLiteDatabase) {
-  let currentVersion = 0;
-  try {
-    const result = await db.getFirstAsync<{ version: number }>(
-      'SELECT version FROM schema_version ORDER BY version DESC LIMIT 1'
-    );
-    if (result) currentVersion = result.version;
-  } catch (_) {
-    // table doesn't exist yet — fresh install
-  }
-
-  if (currentVersion === 0) {
-    await db.execAsync(`
-      BEGIN TRANSACTION;
-      ${SCHEMA.profile}
-      ${SCHEMA.transactions}
-      ${SCHEMA.budget_categories}
-      ${SCHEMA.goals}
-      ${SCHEMA.mood_entries}
-      ${SCHEMA.schema_version}
-      INSERT INTO schema_version (version) VALUES (1);
-      COMMIT;
-    `);
-    console.log('DB Initialized: Version 1 applied');
-  } else {
-    console.log('DB already initialized. Version:', currentVersion);
-  }
-}
 
 /** Auth gate component to handle routing based on sign-in status */
 function AuthGate({ children }: { children: React.ReactNode }) {

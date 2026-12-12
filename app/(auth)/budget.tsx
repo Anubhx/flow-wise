@@ -5,6 +5,7 @@ import {
 import { useState, useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { setMonthlyIncome } from '@/db/queries';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 const BUDGET_CATEGORIES = [
@@ -64,6 +65,7 @@ export default function BudgetScreen() {
     if (budgets.length > 0) {
       try {
         await db.withTransactionAsync(async () => {
+          await setMonthlyIncome(db, income * 100);
           for (const b of budgets) {
             await db.runAsync(
               'INSERT OR REPLACE INTO budget_categories (category, monthly_limit) VALUES (?, ?)',

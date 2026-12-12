@@ -1,17 +1,44 @@
 import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, Alert } from 'react-native';
-import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useState, useEffect } from 'react';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as Haptics from 'expo-haptics';
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, EXPENSE_CATEGORIES, CURRENCY, STRINGS } from '@/constants';
+import { notify } from '@/services/notifications';
+import { monthStartISO, nextMonthStartISO } from '@/utils/date';
+
+type TxType = 'expense' | 'income';
+const INCOME_OPTIONS = [
+  { id: 'salary', label: 'Salary', icon: '💼', color: '#2AFFD6' },
+  { id: 'freelance', label: 'Freelance', icon: '🧑‍💻', color: '#5B9BFF' },
+  { id: 'gift', label: 'Gift', icon: '🎁', color: '#A78BFF' },
+  { id: 'other', label: 'Other', icon: '📦', color: '#8B8FA8' },
+];
+import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, EXPENSE_CATEGORIES, CURRENCY, STRINGS, BUDGET } from '@/constants';
 
 export default function AddExpenseScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
   
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const isEdit = !!id;
+  const [originalDate, setOriginalDate] = useState<string | null>(null);
   const [amountStr, setAmountStr] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [type, setType] = useState<TxType>('expense');
+  const options = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_OPTIONS;
+
+  useEffect(() => {
+    if (!id) return;
+    db.getFirstAsync<any>(`SELECT * FROM transactions WHERE id = ?`, [Number(id)]).then(t => {
+      if (!t) return;
+      setType(t.type === 'income' ? 'income' : 'expense');
+      setCategory(t.category);
+      setNote(t.note ?? '');
+      setAmountStr(String(t.amount / 100));
+      setOriginalDate(t.transaction_date);
+    });
+  }, [id]);
 
   const MAX_PAISE = 100000000; // 10,00,000 rupees in paise
 
@@ -47,42 +74,93 @@ export default function AddExpenseScreen() {
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-    // V1.1 Budget Logic Mock: Check if category spend > 80%
-    const categoryLimit = 500000; // Mock ₹5,000 limit for all categories
+    if (type === 'income') {
+      await performSave(amountPaise);
+      return;
+    }
+
+    // Check this month's spend in the category against the user's real limit.
     try {
-      const result = await db.getFirstAsync<{total: number}>(
-        `SELECT SUM(amount) as total FROM transactions WHERE category = ? AND type = 'expense'`,
+      const limitRow = await db.getFirstAsync<{ monthly_limit: number }>(
+        `SELECT monthly_limit FROM budget_categories WHERE category = ?`,
         [category]
       );
-      const currentSpend = result?.total || 0;
+      const limit = limitRow?.monthly_limit ?? 0;
 
-      if (currentSpend + amountPaise > categoryLimit * 0.8) {
-        Alert.alert(
-          "⚠️ Budget Warning",
-          "You have reached over 80% of your budget for this category. Do you still want to proceed?",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Yes, Save", onPress: () => performSave(amountPaise) }
-          ]
+      if (limit > 0) {
+        const spent = await db.getFirstAsync<{ total: number | null }>(
+          `SELECT SUM(amount) as total FROM transactions
+           WHERE category = ? AND type = 'expense' AND transaction_date >= ? AND transaction_date < ? AND id != ?`,
+          [category, monthStartISO(), nextMonthStartISO(), isEdit ? Number(id) : -1]
         );
-      } else {
-        await performSave(amountPaise);
+        const before = spent?.total ?? 0;
+        const after = before + amountPaise;
+        const label = EXPENSE_CATEGORIES.find(c => c.id === category)?.label ?? category;
+
+        if (after > limit || (before < limit * BUDGET.alertThresholds.warning && after >= limit * BUDGET.alertThresholds.warning)) {
+          const over = after > limit;
+          Alert.alert(
+            over ? '⚠️ Over budget' : '⚠️ Nearing your limit',
+            over
+              ? `This takes ${label} to ${CURRENCY.format(after)} — ${CURRENCY.format(after - limit)} over your ${CURRENCY.format(limit)} monthly limit.`
+              : `This takes ${label} to ${Math.round((after / limit) * 100)}% of your ${CURRENCY.format(limit)} monthly limit.`,
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Save anyway', onPress: () => performSave(amountPaise) },
+            ]
+          );
+          return;
+        }
       }
+      await performSave(amountPaise);
     } catch (e) {
       console.error('Failed to check budget', e);
       await performSave(amountPaise);
     }
   };
 
+  const notifyIfBudgetCrossed = async (amountPaise: number) => {
+    try {
+      const limitRow = await db.getFirstAsync<{ monthly_limit: number }>(
+        `SELECT monthly_limit FROM budget_categories WHERE category = ?`, [category]
+      );
+      const limit = limitRow?.monthly_limit ?? 0;
+      if (limit <= 0) return;
+      const row = await db.getFirstAsync<{ total: number | null }>(
+        `SELECT SUM(amount) as total FROM transactions
+         WHERE category = ? AND type = 'expense' AND transaction_date >= ? AND transaction_date < ?`,
+        [category, monthStartISO(), nextMonthStartISO()]
+      );
+      const after = row?.total ?? 0;
+      const before = after - amountPaise;
+      const label = EXPENSE_CATEGORIES.find(c => c.id === category)?.label ?? category;
+      if (before <= limit && after > limit) {
+        notify('spendingAlerts', `${label} budget exceeded`, `You're over your ${CURRENCY.format(limit)} ${label} limit this month.`);
+      } else if (before < limit * BUDGET.alertThresholds.warning && after >= limit * BUDGET.alertThresholds.warning) {
+        notify('spendingAlerts', `${label} budget at ${Math.round((after / limit) * 100)}%`, `You've used most of your ${label} budget this month.`);
+      }
+    } catch (_) {}
+  };
+
   const performSave = async (amountPaise: number) => {
     try {
+      if (isEdit) {
+        await db.runAsync(
+          `UPDATE transactions SET amount = ?, category = ?, note = ?, type = ? WHERE id = ?`,
+          [amountPaise, category, note.trim(), type, Number(id)]
+        );
+        router.back();
+        return;
+      }
       await db.runAsync(
         `INSERT INTO transactions (amount, category, note, transaction_date, type) VALUES (?, ?, ?, ?, ?)`,
-        [amountPaise, category, note, new Date().toISOString(), 'expense']
+        [amountPaise, category, note.trim(), new Date().toISOString(), type]
       );
-      router.replace('/expense/success');
+      if (type === 'expense') notifyIfBudgetCrossed(amountPaise);
+      router.replace({ pathname: '/expense/success', params: { type } });
     } catch (e) {
       console.error('Failed to add transaction', e);
+      Alert.alert('Error', 'Could not save this transaction. Please try again.');
     }
   };
 
@@ -94,11 +172,25 @@ export default function AddExpenseScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backIcon}>✕</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>{STRINGS.expense.addTitle}</Text>
+        <Text style={styles.title}>{isEdit ? 'Edit Transaction' : type === 'expense' ? STRINGS.expense.addTitle : 'Add Income'}</Text>
         <View style={{width: 32}} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={{ flexDirection: 'row', alignSelf: 'center', backgroundColor: COLORS.surfaceElevated, borderRadius: 999, padding: 4, marginBottom: 8 }}>
+          {(['expense', 'income'] as TxType[]).map(t => (
+            <TouchableOpacity
+              key={t}
+              onPress={() => { setType(t); setCategory(null); }}
+              style={{ paddingHorizontal: 20, paddingVertical: 8, borderRadius: 999, backgroundColor: type === t ? (t === 'expense' ? COLORS.danger : COLORS.primary) : 'transparent' }}
+            >
+              <Text style={{ fontFamily: FONTS.bodyMedium, color: type === t ? COLORS.background : COLORS.textSecondary }}>
+                {t === 'expense' ? 'Expense' : 'Income'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
         <View style={styles.amountDisplay}>
           <Text style={styles.currencyPrefix}>₹</Text>
           <Text style={[styles.amountText, !amountStr && styles.amountTextPlaceholder]}>
@@ -107,10 +199,10 @@ export default function AddExpenseScreen() {
           <View style={styles.blinkingCursor} />
         </View>
 
-        <Text style={styles.dateTimeSubtext}>Today · {new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</Text>
+        <Text style={styles.dateTimeSubtext}>{(originalDate ? new Date(originalDate) : new Date()).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-          {EXPENSE_CATEGORIES.map(c => {
+          {options.map(c => {
             const isSelected = category === c.id;
             return (
               <TouchableOpacity
@@ -168,7 +260,7 @@ export default function AddExpenseScreen() {
           onPress={handleSave}
           disabled={!isValid}
         >
-          <Text style={styles.saveButtonText}>{STRINGS.expense.addButton}</Text>
+          <Text style={styles.saveButtonText}>{isEdit ? 'Save Changes' : type === 'expense' ? STRINGS.expense.addButton : 'Add Income'}</Text>
         </TouchableOpacity>
       </View>
     </View>

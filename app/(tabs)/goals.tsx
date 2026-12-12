@@ -8,6 +8,7 @@ export default function GoalsScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
   const [goals, setGoals] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -17,6 +18,7 @@ export default function GoalsScreen() {
           const fetchedGoals = await db.getAllAsync(`SELECT * FROM goals ORDER BY created_at DESC`);
           if (isMounted) {
             setGoals(fetchedGoals);
+            setLoaded(true);
           }
         } catch (e) {
           console.error(e);
@@ -27,16 +29,23 @@ export default function GoalsScreen() {
     }, [])
   );
 
+  const activeGoals = goals.filter(g => g.status !== 'completed');
+  const completedGoals = goals.filter(g => g.status === 'completed');
   const totalSavedPaise = goals.reduce((sum, g) => sum + (g.saved_amount || 0), 0);
   const totalTargetPaise = goals.reduce((sum, g) => sum + g.target_amount, 0);
 
   const renderGoalCard = (g: any) => {
     const progress = g.target_amount > 0 ? (g.saved_amount / g.target_amount) * 100 : 0;
-    const isCompleted = progress >= 100;
+    const isCompleted = g.status === 'completed' || progress >= 100;
     const displayProgress = Math.min(Math.round(progress), 100);
 
     return (
-      <View key={g.id} style={[styles.goalCard, isCompleted && styles.goalCardCompleted]}>
+      <TouchableOpacity
+        key={g.id}
+        activeOpacity={0.8}
+        onPress={() => router.push(`/goal/${g.id}`)}
+        style={[styles.goalCard, isCompleted && styles.goalCardCompleted]}
+      >
         <View style={styles.goalHeader}>
           <View style={[styles.iconBox, { backgroundColor: g.color + '22' }]}>
             <Text style={styles.iconText}>{g.icon}</Text>
@@ -64,7 +73,10 @@ export default function GoalsScreen() {
             ]} 
           />
         </View>
-      </View>
+        {!isCompleted && (
+          <Text style={styles.goalAmount}>Tap to add money</Text>
+        )}
+      </TouchableOpacity>
     );
   };
 
@@ -82,11 +94,11 @@ export default function GoalsScreen() {
         <View style={styles.summaryCard}>
           <Text style={styles.summaryLabel}>Total Saved</Text>
           <Text style={styles.summaryAmount}>{CURRENCY.format(totalSavedPaise)}</Text>
-          <Text style={styles.summarySubtext}>across {goals.length} active goals</Text>
+          <Text style={styles.summarySubtext}>across {activeGoals.length} active {activeGoals.length === 1 ? 'goal' : 'goals'}</Text>
         </View>
 
         <View style={styles.goalsList}>
-          {goals.length === 0 ? (
+          {!loaded ? null : goals.length === 0 ? (
             <View style={styles.emptyState}>
                <Text style={styles.emptyEmoji}>🎯</Text>
                <Text style={styles.emptyTitle}>No goals yet</Text>
@@ -96,7 +108,15 @@ export default function GoalsScreen() {
                </TouchableOpacity>
             </View>
           ) : (
-            goals.map(renderGoalCard)
+            <>
+              {activeGoals.map(renderGoalCard)}
+              {completedGoals.length > 0 && (
+                <>
+                  <Text style={[styles.emptySubtext, { textAlign: 'left', marginTop: 16, marginBottom: 8 }]}>Completed 🎉</Text>
+                  {completedGoals.map(renderGoalCard)}
+                </>
+              )}
+            </>
           )}
         </View>
 

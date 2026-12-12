@@ -375,6 +375,8 @@ export const CATEGORIES = [
   { id: 'bills',      label: 'Bills',     icon: '📄', color: COLORS.category.bills,     bgColor: COLORS.categoryBg.bills     },
   { id: 'savings',    label: 'Savings',   icon: '🐷', color: COLORS.category.savings,   bgColor: COLORS.categoryBg.savings   },
   { id: 'other',      label: 'Other',     icon: '📦', color: COLORS.category.other,     bgColor: COLORS.categoryBg.other     },
+  { id: 'freelance',  label: 'Freelance', icon: '🧑‍💻', color: COLORS.category.salary,    bgColor: COLORS.categoryBg.salary    },
+  { id: 'gift',       label: 'Gift',      icon: '🎁', color: COLORS.category.other,     bgColor: COLORS.categoryBg.other     },
 ];
 
 // Income categories (shown in income flow)
@@ -382,7 +384,7 @@ export const INCOME_CATEGORIES = ['salary', 'freelance', 'gift', 'other'];
 
 // Expense categories (shown in add expense)
 export const EXPENSE_CATEGORIES = CATEGORIES.filter(c =>
-  !['salary', 'savings'].includes(c.id)
+  !['salary', 'savings', 'freelance', 'gift'].includes(c.id)
 );
 
 // ─────────────────────────────────────────────

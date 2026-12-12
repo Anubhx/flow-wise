@@ -2,9 +2,11 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, MOOD, STRINGS, BUDGET } from '@/constants';
+import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, MOOD, STRINGS, BUDGET, CATEGORIES } from '@/constants';
 import { calculateMoodScore, getMoodScoreRange, getWeekStart, getWeekDays } from '@/utils/mood';
 import { getGeminiNudges, type WeeklySummary } from '@/services/gemini';
+import { dayKeyFromISO, parseDayKey } from '@/utils/date';
+import { getMonthlyIncome } from '@/db/queries';
 
 export default function InsightsScreen() {
   const db = useSQLiteContext();
@@ -14,6 +16,7 @@ export default function InsightsScreen() {
   const [daySpends, setDaySpends] = useState<Record<string, number>>({});
   const [nudges, setNudges] = useState<string[]>([]);
   const [nudgesLoading, setNudgesLoading] = useState(false);
+  const [madeDeposit, setMadeDeposit] = useState(false);
   const [budgetPaise, setBudgetPaise] = useState(BUDGET.defaultMonthlyBudget);
 
   useFocusEffect(
@@ -25,22 +28,26 @@ export default function InsightsScreen() {
 
           // 1. Load this week's transactions to compute daily spends
           const days = getWeekDays();
-          const txs = await db.getAllAsync<{ transaction_date: string; amount: number }>(
-            `SELECT transaction_date, amount FROM transactions WHERE type='expense' AND transaction_date >= ?`,
-            [`${weekStart}T00:00:00.000Z`]
+          const txs = await db.getAllAsync<{ transaction_date: string; amount: number; category: string }>(
+            `SELECT transaction_date, amount, category FROM transactions WHERE type='expense' AND transaction_date >= ?`,
+            [parseDayKey(weekStart).toISOString()]
           );
 
           const dayMap: Record<string, number> = {};
+          const catMap: Record<string, number> = {};
           txs.forEach(tx => {
-            const date = tx.transaction_date.split('T')[0];
+            const date = dayKeyFromISO(tx.transaction_date); // local calendar day
             dayMap[date] = (dayMap[date] ?? 0) + tx.amount;
+            catMap[tx.category] = (catMap[tx.category] ?? 0) + tx.amount;
           });
+          const topCat = Object.entries(catMap).sort((a, b) => b[1] - a[1])[0];
 
-          // 2. Load budget
-          const budgetRow = await db.getFirstAsync<{ monthly_limit: number }>(
+          // 2. Budget: category limits → else income → else default
+          const budgetRow = await db.getFirstAsync<{ monthly_limit: number | null }>(
             `SELECT SUM(monthly_limit) as monthly_limit FROM budget_categories`
           );
-          const budget = budgetRow?.monthly_limit ?? BUDGET.defaultMonthlyBudget;
+          const income = await getMonthlyIncome(db);
+          const budget = budgetRow?.monthly_limit || income || BUDGET.defaultMonthlyBudget;
 
           // 3. Load goals
           const goals = await db.getAllAsync<{ saved_amount: number; target_amount: number; status: string }>(
@@ -53,8 +60,15 @@ export default function InsightsScreen() {
             [weekStart]
           );
 
+          const dep = await db.getFirstAsync<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM goal_contributions WHERE created_at >= ?`,
+            [parseDayKey(weekStart).toISOString().replace('T', ' ').slice(0, 19)]
+          );
+          const deposited = (dep?.n ?? 0) > 0;
+
           if (!isMounted) return;
 
+          setMadeDeposit(deposited);
           setBudgetPaise(budget);
           setDaySpends(dayMap);
 
@@ -68,7 +82,7 @@ export default function InsightsScreen() {
             const score = calculateMoodScore({
               dailySpends: dailySpendArr.filter(d => !days.find(day => day.date === d.date)?.isFuture),
               monthlyBudgetPaise: budget,
-              madeGoalDeposit: false,
+              madeGoalDeposit: deposited,
               selfReport: null,
             });
             setMoodScore(score);
@@ -81,8 +95,8 @@ export default function InsightsScreen() {
           const summary: WeeklySummary = {
             totalSpent: Math.round(totalSpent / 100),
             percentUsed: Math.round((totalSpent / budget) * 100),
-            topCategory: 'Food',
-            topCategoryAmount: 0,
+            topCategory: topCat ? (CATEGORIES.find(c => c.id === topCat[0])?.label ?? topCat[0]) : 'None yet',
+            topCategoryAmount: topCat ? Math.round(topCat[1] / 100) : 0,
             daysInBudget: days.filter(d => (dayMap[d.date] ?? 0) <= budget / 30).length,
             goalsOnTrack: onTrack,
             totalGoals: goals.length,
@@ -112,13 +126,14 @@ export default function InsightsScreen() {
     const score = calculateMoodScore({
       dailySpends: dailySpendArr.filter(d => !days.find(day => day.date === d.date)?.isFuture),
       monthlyBudgetPaise: budgetPaise,
-      madeGoalDeposit: false,
+      madeGoalDeposit: madeDeposit,
       selfReport: reportId,
     });
     setMoodScore(score);
 
     await db.runAsync(
-      `INSERT INTO mood_entries (week_start, score, self_report) VALUES (?, ?, ?)`,
+      `INSERT INTO mood_entries (week_start, score, self_report) VALUES (?, ?, ?)
+       ON CONFLICT(week_start) DO UPDATE SET score = excluded.score, self_report = excluded.self_report`,
       [weekStart, score, reportId]
     );
   };

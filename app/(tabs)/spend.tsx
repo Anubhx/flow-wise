@@ -1,11 +1,12 @@
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, useMemo } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import Svg, { Path, Circle } from 'react-native-svg';
+import { periodStartISO, daysIntoPeriod, type SpendPeriod } from '@/utils/date';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, EXPENSE_CATEGORIES } from '@/constants';
 
-type Period = 'Week' | 'Month' | 'Quarter';
+type Period = SpendPeriod;
 
 // ─── Pure SVG Donut Chart (works in Expo Go — no native build required) ───────
 
@@ -53,6 +54,7 @@ function DonutChart({ slices, size = 220, thickness = 36 }: {
 
 export default function SpendScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const [period, setPeriod] = useState<Period>('Month');
   const [rawTx, setRawTx] = useState<any[]>([]);
 
@@ -62,7 +64,8 @@ export default function SpendScreen() {
       async function loadData() {
         try {
           const txs = await db.getAllAsync(
-            `SELECT * FROM transactions WHERE type='expense' ORDER BY transaction_date DESC`
+            `SELECT * FROM transactions WHERE type='expense' AND transaction_date >= ? ORDER BY transaction_date DESC`,
+            [periodStartISO(period)]
           );
           if (isMounted) setRawTx(txs);
         } catch (e) {
@@ -71,7 +74,7 @@ export default function SpendScreen() {
       }
       loadData();
       return () => { isMounted = false; };
-    }, [])
+    }, [db, period])
   );
 
   const chartData = useMemo(() => {
@@ -128,7 +131,7 @@ export default function SpendScreen() {
             <View style={styles.statCard}>
               <Text style={styles.statLabel}>Avg. Daily</Text>
               <Text style={styles.statValue}>
-                {CURRENCY.format(chartData.totalPaise / Math.max(1, rawTx.length ? 30 : 1), true)}
+                {CURRENCY.format(Math.round(chartData.totalPaise / daysIntoPeriod(period)), true)}
               </Text>
             </View>
             <View style={styles.statCard}>
@@ -146,8 +149,12 @@ export default function SpendScreen() {
           </ScrollView>
         </View>
 
+        <TouchableOpacity onPress={() => router.push('/transaction/all')} style={{ alignSelf: 'flex-end', marginBottom: 8 }}>
+          <Text style={{ fontFamily: FONTS.bodyMedium, color: COLORS.primary }}>All transactions →</Text>
+        </TouchableOpacity>
+
         <View style={styles.totalBox}>
-          <Text style={styles.totalLabel}>Total Spent</Text>
+          <Text style={styles.totalLabel}>Total Spent · {period === 'Week' ? 'this week' : period === 'Month' ? 'this month' : 'this quarter'}</Text>
           <Text style={styles.totalAmount}>{CURRENCY.format(chartData.totalPaise)}</Text>
         </View>
 
@@ -187,7 +194,12 @@ export default function SpendScreen() {
         {/* Breakdown list */}
         {chartData.data.length > 0 && (
           <>
-            <Text style={styles.breakdownTitle}>Breakdown</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.breakdownTitle}>Breakdown</Text>
+              <TouchableOpacity onPress={() => router.push('/profile/budget-edit')}>
+                <Text style={{ fontFamily: FONTS.bodyMedium, color: COLORS.primary }}>Edit budget</Text>
+              </TouchableOpacity>
+            </View>
             <View style={styles.breakdownList}>
               {chartData.data.map(item => {
                 const pct = Math.round(item.percentage);

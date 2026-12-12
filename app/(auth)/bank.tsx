@@ -1,18 +1,20 @@
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
+import { BANKS } from '@/utils/banks';
+import { useAuthStore } from '@/store/useAuthStore';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
-const BANKS = [
-  { id: 'sbi', name: 'SBI', subtitle: 'State bank of India', color: '#1A3F7A', dot: '#2979FF' },
-  { id: 'hdfc', name: 'HDFC', subtitle: 'HDFC bank', color: '#1A2B5E', dot: '#4D8BF5' },
-  { id: 'icic', name: 'ICIC', subtitle: 'ICIC bank', color: '#3B2A0E', dot: '#F5A623' },
-  { id: 'axis', name: 'AXIS', subtitle: 'Axis bank', color: '#381520', dot: '#FF5C6A' },
-];
 
 export default function BankScreen() {
   const router = useRouter();
-  const [selectedBank, setSelectedBank] = useState<string>('sbi');
+  const { profile, setProfile } = useAuthStore();
+  const [selectedBank, setSelectedBank] = useState<string>(profile?.bank ?? 'sbi');
+
+  const next = (bank?: string) => {
+    if (profile) setProfile({ ...profile, bank });
+    router.push('/(auth)/budget');
+  };
 
   const selected = BANKS.find(b => b.id === selectedBank);
 
@@ -25,14 +27,14 @@ export default function BankScreen() {
             <Text style={styles.backIcon}>‹</Text>
           </TouchableOpacity>
           <Text style={styles.stepLabel}>Step 2 of 3</Text>
-          <TouchableOpacity onPress={() => router.push('/(auth)/budget')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity onPress={() => next(undefined)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Text style={styles.skipRight}>Skip for now</Text>
           </TouchableOpacity>
         </View>
 
         {/* Title */}
         <Text style={styles.title}>Link your bank</Text>
-        <Text style={styles.subtitle}>Auto-sync transactions · 256-bit secure</Text>
+        <Text style={styles.subtitle}>Pick your main bank · auto-sync coming soon</Text>
 
         {/* Bank list */}
         <View style={styles.bankList}>
@@ -68,7 +70,7 @@ export default function BankScreen() {
         {/* Manual link */}
         <View style={styles.manualRow}>
           <Text style={styles.manualText}>Or </Text>
-          <TouchableOpacity onPress={() => router.push('/(auth)/budget')}>
+          <TouchableOpacity onPress={() => next(undefined)}>
             <Text style={styles.manualLink}>enter manually</Text>
           </TouchableOpacity>
           <Text style={styles.manualText}> — skip for now</Text>
@@ -79,12 +81,12 @@ export default function BankScreen() {
       <View style={styles.footer}>
         <TouchableOpacity
           style={[styles.continueButton, !selectedBank && styles.continueButtonDisabled]}
-          onPress={() => router.push('/(auth)/budget')}
+          onPress={() => next(selectedBank)}
           disabled={!selectedBank}
           activeOpacity={0.85}
         >
           <Text style={styles.continueButtonText}>
-            {selected ? `Connect ${selected.name} →` : 'Select a bank'}
+            {selected ? `Continue with ${selected.name} →` : 'Select a bank'}
           </Text>
         </TouchableOpacity>
       </View>

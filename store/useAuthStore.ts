@@ -8,6 +8,7 @@ interface Profile {
   email?: string;
   persona?: 'first_jobber' | 'freelancer' | 'student';
   avatarUri?: string | null;
+  bank?: string;
 }
 
 interface AuthState {

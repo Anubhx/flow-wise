@@ -21,8 +21,8 @@ const FEATURES = [
   },
   {
     key: 'sync',
-    bold: 'Auto-sync',
-    rest: ' from SBI\nevery day',
+    bold: 'Goals',
+    rest: ' you can fund\nstep by step',
   },
 ];
 

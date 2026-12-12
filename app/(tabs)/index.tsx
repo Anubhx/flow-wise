@@ -4,9 +4,11 @@ import { useCallback, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useUser } from '@clerk/clerk-expo';
 import { useAuthStore } from '@/store/useAuthStore';
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, EXPENSE_CATEGORIES } from '@/constants';
+import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, CATEGORIES } from '@/constants';
 import SalaryBanner from '@/components/home/SalaryBanner';
 import StreakChip from '@/components/home/StreakChip';
+import { getMonthSummary, type MonthSummary } from '@/db/queries';
+import { computeStreak, dayKeyFromISO } from '@/utils/date';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -15,7 +17,8 @@ export default function HomeScreen() {
   const { profile } = useAuthStore();
   
   const userName = user?.firstName || profile?.name?.split(' ')[0] || 'there';
-  const [balancePaise, setBalancePaise] = useState(0);
+  const [summary, setSummary] = useState<MonthSummary | null>(null);
+  const [streak, setStreak] = useState(0);
   const [recentTx, setRecentTx] = useState<any[]>([]);
 
   useFocusEffect(
@@ -23,23 +26,18 @@ export default function HomeScreen() {
       let isMounted = true;
       async function loadData() {
         try {
-          // Fetch balance (in a real app this would sum incomes vs expenses, for now we mock based on transactions)
-          // Since we only do expenses right now, balance will be negative of sum. Wait, let's just show mock balance minus expenses.
-          const expResult = await db.getAllAsync<{total: number}>(`SELECT SUM(amount) as total FROM transactions WHERE type='expense'`);
-          const totalExpenses = expResult[0]?.total || 0;
-          
-          const startingBalance = 15000000; // Mock 1.5L starting balance for V1
-          const currentBalance = startingBalance - totalExpenses;
-
-          const txs = await db.getAllAsync(`
-            SELECT * FROM transactions 
-            ORDER BY transaction_date DESC 
-            LIMIT 3
-          `);
+          const [monthSummary, txs, dates] = await Promise.all([
+            getMonthSummary(db),
+            db.getAllAsync(`SELECT * FROM transactions ORDER BY transaction_date DESC LIMIT 3`),
+            db.getAllAsync<{ transaction_date: string }>(
+              `SELECT transaction_date FROM transactions ORDER BY transaction_date DESC LIMIT 400`
+            ),
+          ]);
 
           if (isMounted) {
-            setBalancePaise(currentBalance);
+            setSummary(monthSummary);
             setRecentTx(txs);
+            setStreak(computeStreak(dates.map(d => dayKeyFromISO(d.transaction_date))));
           }
         } catch (e) {
           console.error(e);
@@ -51,7 +49,7 @@ export default function HomeScreen() {
   );
 
   const renderTransaction = (tx: any) => {
-    const category = EXPENSE_CATEGORIES.find(c => c.id === tx.category);
+    const category = CATEGORIES.find(c => c.id === tx.category);
     return (
       <View key={tx.id} style={styles.txRow}>
         <View style={[styles.txIconBox, { backgroundColor: category?.color + '22' }]}>
@@ -64,8 +62,8 @@ export default function HomeScreen() {
             {tx.note ? ` · ${tx.note}` : ''}
           </Text>
         </View>
-        <Text style={styles.txAmount}>
-          -{CURRENCY.format(tx.amount)}
+        <Text style={[styles.txAmount, tx.type === 'income' && { color: COLORS.primary }]}>
+          {tx.type === 'income' ? '+' : '-'}{CURRENCY.format(tx.amount)}
         </Text>
       </View>
     );
@@ -96,27 +94,61 @@ export default function HomeScreen() {
               )}
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.bellBtn}>
+            <TouchableOpacity style={styles.bellBtn} onPress={() => router.push('/profile/notifications')}>
               <Text style={styles.bellIcon}>🔔</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        <StreakChip streakCount={5} />
+        <StreakChip streakCount={streak} />
         <SalaryBanner />
 
-        <View style={styles.balanceCard}>
-          <Text style={styles.balanceLabel}>Total Balance</Text>
-          <Text style={styles.balanceAmount}>{CURRENCY.format(balancePaise)}</Text>
-          <Text style={styles.safeToSpend}>Safe to spend: {CURRENCY.format(balancePaise * 0.4)}</Text>
-          
-          <View style={styles.progressContainer}>
-            <View style={styles.progressTrack}>
-               <View style={[styles.progressFill, { width: '40%' }]} />
-            </View>
-            <Text style={styles.progressText}>Budget 40% spent</Text>
+        {!summary ? (
+          <View style={styles.balanceCard}>
+            <Text style={styles.balanceLabel}>Left this month</Text>
+            <Text style={styles.balanceAmount}>…</Text>
           </View>
-        </View>
+        ) : summary.incomePaise === 0 ? (
+          <TouchableOpacity
+            style={styles.balanceCard}
+            activeOpacity={0.8}
+            onPress={() => router.push('/profile/budget-edit')}
+          >
+            <Text style={styles.balanceLabel}>Set up your month</Text>
+            <Text style={styles.balanceAmount}>{CURRENCY.format(0)}</Text>
+            <Text style={styles.safeToSpend}>Add your monthly income to see what you can safely spend →</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.balanceCard}>
+            <Text style={styles.balanceLabel}>Left this month</Text>
+            <Text style={[styles.balanceAmount, (summary?.leftPaise ?? 0) < 0 && { color: COLORS.danger }]}>
+              {CURRENCY.format(summary?.leftPaise ?? 0)}
+            </Text>
+            <Text style={styles.safeToSpend}>
+              Safe to spend today: {CURRENCY.format(summary?.safeToSpendTodayPaise ?? 0)}
+            </Text>
+
+            <View style={styles.progressContainer}>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${Math.min(100, Math.round(summary?.percentSpent ?? 0))}%`,
+                      backgroundColor: (summary?.percentSpent ?? 0) >= 100 ? COLORS.danger : (summary?.percentSpent ?? 0) >= 75 ? COLORS.warning : COLORS.primary,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.progressText}>
+                {Math.round(summary?.percentSpent ?? 0)}% of {summary && summary.budgetPaise > 0 ? 'budget' : 'income'} spent
+              </Text>
+              <TouchableOpacity onPress={() => router.push('/profile/budget-edit')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Text style={[styles.progressText, { color: COLORS.primary, marginTop: 6 }]}>Edit budget →</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         <View style={styles.quickActions}>
           <TouchableOpacity 
@@ -128,13 +160,13 @@ export default function HomeScreen() {
             </View>
             <Text style={styles.actionLabel}>Add Expense</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn}>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => router.push('/(tabs)/insights')}>
             <View style={[styles.actionIconBox, { backgroundColor: COLORS.warningBg || 'rgba(255,191,0,0.1)' }]}>
               <Text style={styles.actionIcon}>🧠</Text>
             </View>
             <Text style={styles.actionLabel}>Money Mood</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn}>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => router.push('/goal/add')}>
             <View style={[styles.actionIconBox, { backgroundColor: 'rgba(56,189,248,0.1)' }]}>
               <Text style={styles.actionIcon}>🎯</Text>
             </View>
@@ -144,7 +176,7 @@ export default function HomeScreen() {
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Recent Transactions</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/spend')}>
+          <TouchableOpacity onPress={() => router.push('/transaction/all')}>
             <Text style={styles.viewAll}>View all</Text>
           </TouchableOpacity>
         </View>

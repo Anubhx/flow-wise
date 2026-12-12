@@ -1,7 +1,8 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Switch } from 'react-native';
+import { Alert, View, Text, TouchableOpacity, StyleSheet, ScrollView, Switch } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ensurePermission, syncWeeklyInsight } from '@/services/notifications';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, STORAGE_KEYS, NOTIFICATION } from '@/constants';
 
 export default function NotificationsScreen() {
@@ -10,14 +11,19 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEYS.NOTIFICATION_PREFS).then(raw => {
-      if (raw) setPrefs(JSON.parse(raw));
+      if (raw) setPrefs({ ...NOTIFICATION.defaults, ...JSON.parse(raw) });
     });
   }, []);
 
   const toggle = async (key: keyof typeof prefs, value: boolean) => {
+    if (value && key !== 'quietHours' && !(await ensurePermission())) {
+      Alert.alert('Notifications are off', 'Enable notifications for FlowWise in your device settings to receive these.');
+      return;
+    }
     const updated = { ...prefs, [key]: value };
     setPrefs(updated);
     await AsyncStorage.setItem(STORAGE_KEYS.NOTIFICATION_PREFS, JSON.stringify(updated));
+    if (key === 'weeklyInsight') await syncWeeklyInsight();
   };
 
   return (

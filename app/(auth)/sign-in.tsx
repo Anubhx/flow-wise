@@ -25,7 +25,7 @@ export default function SignInScreen() {
 
     try {
       const result = await signIn.create({
-        identifier: email,
+        identifier: email.trim(),
         password,
       });
 
@@ -55,6 +55,7 @@ export default function SignInScreen() {
       }
     } catch (err) {
       console.error('OAuth error', err);
+      setError('Google sign-in did not complete. Please try again.');
     }
   };
 
@@ -99,6 +100,12 @@ export default function SignInScreen() {
               style={styles.input}
             />
           </View>
+
+          <Link href="/(auth)/forgot" asChild>
+            <TouchableOpacity style={{ alignSelf: 'flex-end', marginTop: -SPACING.xs }}>
+              <Text style={styles.signUpLink}>Forgot password?</Text>
+            </TouchableOpacity>
+          </Link>
 
           <TouchableOpacity
             style={[styles.signInButton, loading && styles.buttonDisabled]}

@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
+import { syncWeeklyInsight } from '@/services/notifications';
 import { FlowWiseTabBar } from '@/components/ui/FlowWiseTabBar';
 
 /**
@@ -7,6 +9,9 @@ import { FlowWiseTabBar } from '@/components/ui/FlowWiseTabBar';
  * Do not set tabBarStyle here — it's ignored when tabBar prop is used.
  */
 export default function TabLayout() {
+  // keep the weekly reminder scheduled for the current prefs on each launch
+  useEffect(() => { syncWeeklyInsight(); }, []);
+
   return (
     <Tabs
       tabBar={(props) => <FlowWiseTabBar {...props} />}
