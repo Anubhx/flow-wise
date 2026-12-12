@@ -81,6 +81,7 @@ body{background:radial-gradient(900px 500px at 78% -5%,rgba(20,201,166,.20),tran
 @media (max-width:980px){.rail{display:none}}
 @media (max-width:980px){
   .stage{grid-template-columns:1fr;gap:24px;padding:20px 16px 40px}
-  .phone-col,.notes{position:static}
+  .phone-col,.notes{position:static;width:100%;min-width:0}
+  .stage{justify-items:center}.notes{max-width:560px}
   .top{padding:0 16px}.brand em{display:none}
 }
