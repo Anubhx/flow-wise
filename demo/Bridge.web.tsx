@@ -28,7 +28,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 if (typeof document !== 'undefined' && !document.getElementById('demo-noscroll')) {
   const st = document.createElement('style');
   st.id = 'demo-noscroll';
-  st.textContent = '*{scrollbar-width:none}*::-webkit-scrollbar{display:none}';
+  st.textContent = 'html,body{overflow:hidden!important}*{scrollbar-width:none}*::-webkit-scrollbar{display:none}';
   document.head.appendChild(st);
 }
 

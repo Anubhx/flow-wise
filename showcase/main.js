@@ -9,12 +9,14 @@
 
   /* ---- fit the phone to the viewport height ---- */
   function fit() {
-    const narrow = window.innerWidth <= 820;
-    const availH = window.innerHeight - 56 - (narrow ? 60 : 120);
-    const s = Math.max(0.5, Math.min(1, availH / 884, (window.innerWidth - 32) / 430));
+    const W = window.innerWidth, narrow = W <= 980;
+    const availH = window.innerHeight - 56 - (narrow ? 70 : 110);
+    // width left for the phone: whole viewport on narrow, else minus rail + notes + gaps
+    const availW = narrow ? W - 32 : (W <= 1180 ? W - 56 - 40 - 300 : W - 56 - 80 - 300 - 340);
+    const s = Math.max(0.45, Math.min(1, availH / 886, availW / 432));
     wrap.style.setProperty('--s', s);
-    wrap.style.setProperty('--pw', '430px');
-    wrap.style.setProperty('--ph', '884px');
+    wrap.style.setProperty('--pw', '432px');
+    wrap.style.setProperty('--ph', '886px');
   }
   window.addEventListener('resize', fit); fit();
 
@@ -88,5 +90,7 @@
       clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('show'), 4000);
     }
   });
+  const clock = () => { const d = new Date(); document.getElementById('clock').textContent = ((d.getHours() % 12) || 12) + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  clock(); setInterval(clock, 30000);
   render(null);
 })();
