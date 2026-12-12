@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FlowWise · Live app walkthrough</title>
+  <meta name="description" content="The FlowWise React Native app running live in a phone frame, with every screen explained." />
+  <link rel="icon" href="/app/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Syne:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="dot"></span>FlowWise <em>live walkthrough</em></div>
+    <div class="top-actions">
+      <button id="restart" class="ghost">↺ Restart flow</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- LEFT: journey navigator -->
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+
+    <!-- CENTER: phone -->
+    <section class="phone-col">
+      <div class="phone-wrap" id="phoneWrap">
+        <div class="phone" id="phone">
+          <div class="island"></div>
+          <iframe id="app" src="/app/" title="FlowWise app" allow="clipboard-write"></iframe>
+        </div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+      <p class="hint">This is the real React Native app, running in your browser. Tap, type, add expenses. Data is demo data and resets on reload.</p>
+    </section>
+
+    <!-- RIGHT: explanation -->
+    <aside class="notes" id="notes" aria-live="polite"></aside>
+  </main>
+
+  <script src="/notes.js"></script>
+  <script src="/main.js"></script>
+</body>
+</html>

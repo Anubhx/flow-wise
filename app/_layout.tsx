@@ -19,6 +19,7 @@ import { SQLiteProvider } from 'expo-sqlite';
 import { COLORS } from '@/constants';
 import { migrateDb } from '@/db/migrations';
 import { useAuthStore } from '@/store/useAuthStore';
+import DemoBridge from '@/demo/Bridge'; // web showcase only; renders null on native
 
 /** Token cache for Clerk using Expo SecureStore */
 const tokenCache = {
@@ -98,6 +99,7 @@ export default function RootLayout() {
         <SQLiteProvider databaseName="flowwise.db" onInit={migrateDb}>
           <AuthGate>
             <StatusBar style="light" />
+            <DemoBridge />
             <Stack 
               screenOptions={{ 
                 headerShown: false,

@@ -180,3 +180,18 @@ Distributed under the MIT License. See `LICENSE` for more information.
 <div align="center">
   <b>Built with ❤️ by the FlowWise Team</b>
 </div>
+
+
+## Web showcase (phone-frame walkthrough)
+
+The branch `showcase/web-phone-demo` runs the real React Native app in the browser, inside a phone frame, with every screen explained beside it.
+
+- `showcase/` is the page (frame, navigator, notes). **Edit `showcase/notes.js` to change the explanations.**
+- `demo/` holds web-only stand-ins (in-memory SQLite, mock sign-in, notification toasts, seed data). `metro.config.js` swaps them in for the **web platform only**; iOS/Android builds are unchanged.
+- `app/_layout.tsx` mounts `demo/Bridge`, which reports the current screen to the page and lets the page jump between screens.
+
+```bash
+npm run serve:web   # build and serve at http://localhost:3000
+```
+
+Deploy on Vercel by importing the repo. `vercel.json` already sets the install, build and output directory; no environment variables are needed.

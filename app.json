@@ -35,7 +35,12 @@
       "package": "com.flowwise.app"
     },
     "web": {
+      "bundler": "metro",
+      "output": "single",
       "favicon": "./assets/favicon.png"
+    },
+    "experiments": {
+      "baseUrl": "/app"
     }
   }
 }

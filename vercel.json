@@ -1,0 +1,8 @@
+{
+  "installCommand": "npm ci --legacy-peer-deps",
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/app/:path((?!_expo|assets|favicon).*)", "destination": "/app/index.html" }
+  ]
+}
