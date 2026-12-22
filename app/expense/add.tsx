@@ -1,411 +1,359 @@
-import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, Alert } from 'react-native';
-import { useState, useEffect } from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as Haptics from 'expo-haptics';
+import Calendar from '@/components/expense/Calendar';
+import CategoryPicker from '@/components/expense/CategoryPicker';
+import { categoryLabel, dayLabel, type Transaction } from '@/components/transactions/TransactionRow';
+import Button from '@/components/ui/Button';
+import Chip from '@/components/ui/Chip';
+import ErrorState from '@/components/ui/ErrorState';
+import Icon from '@/components/ui/Icon';
+import Sheet from '@/components/ui/Sheet';
+import { ANIMATION, CATEGORIES, COLORS, CURRENCY, EXPENSE_CATEGORIES, INCOME_CATEGORIES, RADIUS, SPACING, TYPE } from '@/constants';
+import { getCategoryBudgets } from '@/db/queries';
 import { notify } from '@/services/notifications';
-import { monthStartISO, nextMonthStartISO } from '@/utils/date';
+import { parseAmount, shareOf } from '@/utils/amount';
+import { limitEffect } from '@/utils/plan';
 
-type TxType = 'expense' | 'income';
-const INCOME_OPTIONS = [
-  { id: 'salary', label: 'Salary', icon: '💼', color: '#2AFFD6' },
-  { id: 'freelance', label: 'Freelance', icon: '🧑‍💻', color: '#5B9BFF' },
-  { id: 'gift', label: 'Gift', icon: '🎁', color: '#A78BFF' },
-  { id: 'other', label: 'Other', icon: '📦', color: '#8B8FA8' },
-];
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, EXPENSE_CATEGORIES, CURRENCY, STRINGS, BUDGET } from '@/constants';
+type Kind = 'expense' | 'income';
+const OPTIONS = {
+  expense: EXPENSE_CATEGORIES,
+  income: INCOME_CATEGORIES.flatMap(id => CATEGORIES.filter(c => c.id === id)),
+};
+const SPLITS = [1, 2, 3, 4, 5];
 
-export default function AddExpenseScreen() {
+/** The given day at the present time of day, so same-day entries keep their order. */
+function atNow(day: Date): string {
+  const now = new Date();
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()).toISOString();
+}
+function daysAgo(n: number): Date {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d;
+}
+
+/** Bottom sheet for logging or editing a transaction. */
+export default function AddTransactionSheet() {
   const router = useRouter();
   const db = useSQLiteContext();
-  
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const isEdit = !!id;
-  const [originalDate, setOriginalDate] = useState<string | null>(null);
-  const [amountStr, setAmountStr] = useState('');
+  const editId = id ? Number(id) : null;
+
+  const [kind, setKind] = useState<Kind>('expense');
+  const [amountText, setAmountText] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const [type, setType] = useState<TxType>('expense');
-  const options = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_OPTIONS;
+  const [date, setDate] = useState<string | null>(null); // null: the moment it is saved
+  const [picking, setPicking] = useState(false);
+  const [people, setPeople] = useState(1);
+  const [loaded, setLoaded] = useState({ amount: '', note: '' }); // set once, when editing
+  const [budgets, setBudgets] = useState<Awaited<ReturnType<typeof getCategoryBudgets>> | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<{ field: 'amount' | 'category' | 'save'; text: string } | null>(null);
 
-  useEffect(() => {
-    if (!id) return;
-    db.getFirstAsync<any>(`SELECT * FROM transactions WHERE id = ?`, [Number(id)]).then(t => {
-      if (!t) return;
-      setType(t.type === 'income' ? 'income' : 'expense');
-      setCategory(t.category);
-      setNote(t.note ?? '');
-      setAmountStr(String(t.amount / 100));
-      setOriginalDate(t.transaction_date);
-    });
-  }, [id]);
+  const scroll = useRef<ScrollView>(null);
+  const amountInput = useRef<TextInput>(null);
 
-  const MAX_PAISE = 100000000; // 10,00,000 rupees in paise
-
-  const handlePressNumpad = (key: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (key === 'backspace') {
-      setAmountStr(s => s.slice(0, -1));
-    } else if (key === '.') {
-      if (!amountStr.includes('.')) {
-        setAmountStr(s => s + (s.length === 0 ? '0.' : '.'));
-      }
-    } else {
-      // If adding this digit exceeds the limit, block it
-      const newStr = amountStr + key;
-      const numRupees = parseFloat(newStr);
-      if (numRupees * 100 > MAX_PAISE) return;
-      
-      // Limit to 2 decimal places
-      if (amountStr.includes('.')) {
-        const decimalPart = amountStr.split('.')[1];
-        if (decimalPart && decimalPart.length >= 2) return;
-      }
-      
-      setAmountStr(newStr);
+  const load = useCallback(async () => {
+    setLoadFailed(false);
+    // Limits only add a hint, so logging still works without them
+    getCategoryBudgets(db, editId ?? -1).then(setBudgets).catch(e => console.warn('Limits unavailable', e));
+    if (editId === null) return;
+    try {
+      const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [editId]);
+      if (!tx) throw new Error(`No transaction ${editId}`);
+      const amount = String(tx.amount / 100);
+      setKind(tx.type);
+      setCategory(tx.category);
+      setNote(tx.note ?? '');
+      setAmountText(amount);
+      setLoaded({ amount, note: tx.note ?? '' });
+      setDate(tx.transaction_date);
+    } catch (e) {
+      console.warn('Transaction did not load', e);
+      setLoadFailed(true);
     }
-  };
+  }, [db, editId]);
+  useEffect(() => { load(); }, [load]);
 
-  const handleSave = async () => {
-    const amountRupees = parseFloat(amountStr) || 0;
-    const amountPaise = Math.round(amountRupees * 100);
+  // Ready to type once the sheet has arrived
+  useEffect(() => {
+    if (editId !== null) return;
+    const t = setTimeout(() => amountInput.current?.focus(), ANIMATION.duration.move);
+    return () => clearTimeout(t);
+  }, [editId]);
 
-    if (amountPaise <= 0 || !category) return;
+  // The calendar and the share line open below the fold; bring them into view
+  const revealEnd = () => setTimeout(() => scroll.current?.scrollToEnd(), 50);
 
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const total = parseAmount(amountText);
+  const splitting = kind === 'expense' && people > 1;
+  const amountPaise = total === null ? 0 : splitting ? shareOf(total, people) : total;
 
-    if (type === 'income') {
-      await performSave(amountPaise);
+  const limit = (category && budgets?.limits[category]) || 0;
+  const spentBefore = (category && budgets?.spent[category]) || 0;
+  const effect = kind === 'expense' ? limitEffect(spentBefore, amountPaise, limit) : null;
+  const effectText = effect && category && (effect.kind === 'over'
+    ? `${CURRENCY.format(-effect.leftPaise)} over your ${CURRENCY.format(limit)} ${categoryLabel(category)} limit`
+    : `Leaves ${CURRENCY.format(effect.leftPaise)} of your ${CURRENCY.format(limit)} ${categoryLabel(category)} limit`);
+
+  const save = async (close: () => void) => {
+    if (total === null) {
+      setError({ field: 'amount', text: amountText.trim() ? 'Enter an amount up to ₹10,00,000.' : 'Enter an amount.' });
+      scroll.current?.scrollTo({ y: 0 });
+      amountInput.current?.focus();
+      return;
+    }
+    if (!category) {
+      setError({ field: 'category', text: 'Pick a category.' });
+      Keyboard.dismiss();
+      return;
+    }
+    setSaving(true);
+    try {
+      const when = date ?? new Date().toISOString();
+      if (editId !== null) {
+        await db.runAsync(
+          'UPDATE transactions SET amount = ?, category = ?, note = ?, type = ?, transaction_date = ? WHERE id = ?',
+          [amountPaise, category, note.trim(), kind, when, editId]
+        );
+      } else {
+        await db.runAsync(
+          'INSERT INTO transactions (amount, category, note, transaction_date, type) VALUES (?, ?, ?, ?, ?)',
+          [amountPaise, category, note.trim(), when, kind]
+        );
+      }
+    } catch (e) {
+      console.warn('Saving failed', e);
+      setSaving(false);
+      setError({ field: 'save', text: "This wasn't saved. Try again." });
       return;
     }
 
-    // Check this month's spend in the category against the user's real limit.
-    try {
-      const limitRow = await db.getFirstAsync<{ monthly_limit: number }>(
-        `SELECT monthly_limit FROM budget_categories WHERE category = ?`,
-        [category]
-      );
-      const limit = limitRow?.monthly_limit ?? 0;
-
-      if (limit > 0) {
-        const spent = await db.getFirstAsync<{ total: number | null }>(
-          `SELECT SUM(amount) as total FROM transactions
-           WHERE category = ? AND type = 'expense' AND transaction_date >= ? AND transaction_date < ? AND id != ?`,
-          [category, monthStartISO(), nextMonthStartISO(), isEdit ? Number(id) : -1]
-        );
-        const before = spent?.total ?? 0;
-        const after = before + amountPaise;
-        const label = EXPENSE_CATEGORIES.find(c => c.id === category)?.label ?? category;
-
-        if (after > limit || (before < limit * BUDGET.alertThresholds.warning && after >= limit * BUDGET.alertThresholds.warning)) {
-          const over = after > limit;
-          Alert.alert(
-            over ? '⚠️ Over budget' : '⚠️ Nearing your limit',
-            over
-              ? `This takes ${label} to ${CURRENCY.format(after)} — ${CURRENCY.format(after - limit)} over your ${CURRENCY.format(limit)} monthly limit.`
-              : `This takes ${label} to ${Math.round((after / limit) * 100)}% of your ${CURRENCY.format(limit)} monthly limit.`,
-            [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Save anyway', onPress: () => performSave(amountPaise) },
-            ]
-          );
-          return;
-        }
-      }
-      await performSave(amountPaise);
-    } catch (e) {
-      console.error('Failed to check budget', e);
-      await performSave(amountPaise);
+    Keyboard.dismiss();
+    const over = effect?.kind === 'over';
+    Haptics.notificationAsync(over ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success);
+    AccessibilityInfo.announceForAccessibility(`${kind === 'income' ? 'Income' : 'Expense'} saved`);
+    // Notify only when this expense is the one that crosses the line
+    if (editId === null && effect && effectText && effect.kind !== limitEffect(0, spentBefore, limit)?.kind) {
+      notify('spendingAlerts', over ? `${categoryLabel(category)} limit passed` : `${categoryLabel(category)} is near its limit`, effectText);
     }
+    close();
   };
 
-  const notifyIfBudgetCrossed = async (amountPaise: number) => {
-    try {
-      const limitRow = await db.getFirstAsync<{ monthly_limit: number }>(
-        `SELECT monthly_limit FROM budget_categories WHERE category = ?`, [category]
-      );
-      const limit = limitRow?.monthly_limit ?? 0;
-      if (limit <= 0) return;
-      const row = await db.getFirstAsync<{ total: number | null }>(
-        `SELECT SUM(amount) as total FROM transactions
-         WHERE category = ? AND type = 'expense' AND transaction_date >= ? AND transaction_date < ?`,
-        [category, monthStartISO(), nextMonthStartISO()]
-      );
-      const after = row?.total ?? 0;
-      const before = after - amountPaise;
-      const label = EXPENSE_CATEGORIES.find(c => c.id === category)?.label ?? category;
-      if (before <= limit && after > limit) {
-        notify('spendingAlerts', `${label} budget exceeded`, `You're over your ${CURRENCY.format(limit)} ${label} limit this month.`);
-      } else if (before < limit * BUDGET.alertThresholds.warning && after >= limit * BUDGET.alertThresholds.warning) {
-        notify('spendingAlerts', `${label} budget at ${Math.round((after / limit) * 100)}%`, `You've used most of your ${label} budget this month.`);
-      }
-    } catch (_) {}
-  };
-
-  const performSave = async (amountPaise: number) => {
-    try {
-      if (isEdit) {
-        await db.runAsync(
-          `UPDATE transactions SET amount = ?, category = ?, note = ?, type = ? WHERE id = ?`,
-          [amountPaise, category, note.trim(), type, Number(id)]
-        );
-        router.back();
-        return;
-      }
-      await db.runAsync(
-        `INSERT INTO transactions (amount, category, note, transaction_date, type) VALUES (?, ?, ?, ?, ?)`,
-        [amountPaise, category, note.trim(), new Date().toISOString(), type]
-      );
-      if (type === 'expense') notifyIfBudgetCrossed(amountPaise);
-      router.replace({ pathname: '/expense/success', params: { type } });
-    } catch (e) {
-      console.error('Failed to add transaction', e);
-      Alert.alert('Error', 'Could not save this transaction. Please try again.');
-    }
-  };
-
-  const isValid = parseFloat(amountStr) > 0 && category !== null;
+  const day = date ? dayLabel(date) : 'today';
+  const otherDay = day !== 'today' && day !== 'yesterday';
+  const title = `${editId !== null ? 'Edit' : 'Add'} ${kind}`;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backIcon}>✕</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>{isEdit ? 'Edit Transaction' : type === 'expense' ? STRINGS.expense.addTitle : 'Add Income'}</Text>
-        <View style={{width: 32}} />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={{ flexDirection: 'row', alignSelf: 'center', backgroundColor: COLORS.surfaceElevated, borderRadius: 999, padding: 4, marginBottom: 8 }}>
-          {(['expense', 'income'] as TxType[]).map(t => (
-            <TouchableOpacity
-              key={t}
-              onPress={() => { setType(t); setCategory(null); }}
-              style={{ paddingHorizontal: 20, paddingVertical: 8, borderRadius: 999, backgroundColor: type === t ? (t === 'expense' ? COLORS.danger : COLORS.primary) : 'transparent' }}
-            >
-              <Text style={{ fontFamily: FONTS.bodyMedium, color: type === t ? COLORS.background : COLORS.textSecondary }}>
-                {t === 'expense' ? 'Expense' : 'Income'}
-              </Text>
+    <Sheet onClosed={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}>
+      {close => (
+        <>
+          <View style={styles.header}>
+            <Text style={styles.title} accessibilityRole="header">{title}</Text>
+            <TouchableOpacity style={styles.close} onPress={close} accessibilityRole="button" accessibilityLabel="Close">
+              <Icon name="close" color={COLORS.textPrimary} size={24} />
             </TouchableOpacity>
-          ))}
-        </View>
+          </View>
 
-        <View style={styles.amountDisplay}>
-          <Text style={styles.currencyPrefix}>₹</Text>
-          <Text style={[styles.amountText, !amountStr && styles.amountTextPlaceholder]}>
-            {amountStr || '0'}
-          </Text>
-          <View style={styles.blinkingCursor} />
-        </View>
-
-        <Text style={styles.dateTimeSubtext}>{(originalDate ? new Date(originalDate) : new Date()).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-          {options.map(c => {
-            const isSelected = category === c.id;
-            return (
-              <TouchableOpacity
-                key={c.id}
-                style={[
-                  styles.categoryChip,
-                  isSelected && { backgroundColor: c.color, borderColor: c.color }
-                ]}
-                onPress={() => setCategory(c.id)}
+          {loadFailed ? <ErrorState what="This transaction" onRetry={load} /> : (
+            <>
+              <ScrollView
+                ref={scroll}
+                style={styles.scroll}
+                contentContainerStyle={styles.content}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                showsVerticalScrollIndicator={false}
               >
-                <Text style={styles.categoryIcon}>{c.icon}</Text>
-                <Text style={[styles.categoryLabel, isSelected && styles.categoryLabelSelected]}>{c.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                <View style={styles.kinds} accessibilityRole="radiogroup" accessibilityLabel="Type">
+                  {(['expense', 'income'] as Kind[]).map(k => (
+                    <TouchableOpacity
+                      key={k}
+                      style={[styles.kind, kind === k && styles.kindSelected]}
+                      onPress={() => { if (k !== kind) { setKind(k); setCategory(null); setError(null); } }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: kind === k }}
+                    >
+                      <Text style={[styles.kindText, kind === k && styles.kindTextSelected]}>
+                        {k === 'expense' ? 'Expense' : 'Income'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
 
-        <View style={styles.noteContainer}>
-          <TextInput
-            style={styles.noteInput}
-            placeholder={STRINGS.expense.noteOptional}
-            placeholderTextColor={COLORS.textTertiary}
-            value={note}
-            onChangeText={setNote}
-            maxLength={100}
-          />
-        </View>
+                <Section title="Amount">
+                  <View style={[styles.amountBox, error?.field === 'amount' && styles.fieldError]}>
+                    <Text style={styles.rupee} maxFontSizeMultiplier={1.2}>₹</Text>
+                    <TextInput
+                      ref={amountInput}
+                      testID="sheet.amount"
+                      style={styles.amount}
+                      // Uncontrolled, with a default that never changes while typing: React Native
+                      // writes a changed one into the field, which can drop what was typed meanwhile
+                      key={`amount-${loaded.amount}`}
+                      defaultValue={loaded.amount}
+                      onChangeText={t => { setAmountText(t); setError(null); }}
+                      placeholder="0"
+                      placeholderTextColor={COLORS.textTertiary}
+                      keyboardType="decimal-pad"
+                      maxLength={12}
+                      maxFontSizeMultiplier={1.2}
+                      accessibilityLabel="Amount in rupees"
+                    />
+                  </View>
+                  {error?.field === 'amount'
+                    ? <Text style={styles.error} accessibilityLiveRegion="polite">{error.text}</Text>
+                    : effectText
+                      ? <Text style={[styles.hint, effect?.kind === 'over' ? styles.over : styles.near]} accessibilityLiveRegion="polite">{effectText}</Text>
+                      : null}
+                </Section>
 
-      </ScrollView>
+                <Section title="Category">
+                  <CategoryPicker
+                    options={OPTIONS[kind]}
+                    value={category}
+                    onChange={c => { setCategory(c); setError(null); Keyboard.dismiss(); }}
+                  />
+                  {error?.field === 'category' && <Text style={styles.error} accessibilityLiveRegion="polite">{error.text}</Text>}
+                </Section>
 
-      <View style={styles.keyboardArea}>
-        <View style={styles.numpad}>
-          {[
-            ['1', '2', '3'],
-            ['4', '5', '6'],
-            ['7', '8', '9'],
-            ['.', '0', 'backspace']
-          ].map((row, rIdx) => (
-            <View key={rIdx} style={styles.numRow}>
-              {row.map(key => (
-                <TouchableOpacity key={key} style={styles.numKey} onPress={() => handlePressNumpad(key)}>
-                  {key === 'backspace' ? (
-                    <Text style={styles.numText}>⌫</Text>
-                  ) : (
-                    <Text style={styles.numText}>{key}</Text>
+                <Section title="Description">
+                  <TextInput
+                    style={styles.note}
+                    key={`note-${loaded.note}`}
+                    defaultValue={loaded.note}
+                    onChangeText={setNote}
+                    onEndEditing={e => setNote(e.nativeEvent.text)}
+                    placeholder={kind === 'income' ? 'e.g. Logo project' : 'e.g. Dinner with friends'}
+                    placeholderTextColor={COLORS.textTertiary}
+                    maxLength={100}
+                    returnKeyType="done"
+                    accessibilityLabel="Description, optional"
+                  />
+                </Section>
+
+                <Section title="Date">
+                  <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Date">
+                    <Chip label="Today" selected={!picking && day === 'today'} onPress={() => { setDate(null); setPicking(false); }} />
+                    <Chip label="Yesterday" selected={!picking && day === 'yesterday'} onPress={() => { setDate(atNow(daysAgo(1))); setPicking(false); }} />
+                    <Chip
+                      label={otherDay ? day : 'Pick'}
+                      icon="calendar"
+                      selected={picking || otherDay}
+                      onPress={() => { Keyboard.dismiss(); if (!picking) revealEnd(); setPicking(!picking); }}
+                      accessibilityLabel={otherDay ? `${day}, pick another date` : 'Pick a date'}
+                    />
+                  </View>
+                  {picking && (
+                    <Calendar
+                      value={date ? new Date(date) : new Date()}
+                      onPick={d => { setDate(atNow(d)); setPicking(false); }}
+                    />
                   )}
-                </TouchableOpacity>
-              ))}
-            </View>
-          ))}
-        </View>
+                </Section>
 
-        <TouchableOpacity 
-          style={[styles.saveButton, !isValid && styles.saveButtonDisabled]}
-          onPress={handleSave}
-          disabled={!isValid}
-        >
-          <Text style={styles.saveButtonText}>{isEdit ? 'Save Changes' : type === 'expense' ? STRINGS.expense.addButton : 'Add Income'}</Text>
-        </TouchableOpacity>
-      </View>
+                {/* An edited entry already holds just your share */}
+                {kind === 'expense' && editId === null && (
+                  <Section title="Split">
+                    <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Split between">
+                      {SPLITS.map(n => (
+                        <Chip
+                          key={n}
+                          label={n === 1 ? 'Just me' : String(n)}
+                          selected={people === n}
+                          onPress={() => { Keyboard.dismiss(); setPeople(n); if (n > 1) revealEnd(); }}
+                          accessibilityLabel={n === 1 ? 'Just me' : `${n} people`}
+                        />
+                      ))}
+                    </View>
+                    {splitting && (
+                      <Text style={styles.hint} accessibilityLiveRegion="polite">
+                        {total === null
+                          ? `Split equally between ${people} people. Only your share is saved.`
+                          : `Your share is ${CURRENCY.format(amountPaise)} of ${CURRENCY.format(total)}. Only your share is saved.`}
+                      </Text>
+                    )}
+                  </Section>
+                )}
+              </ScrollView>
+
+              {error?.field === 'save' && <Text style={styles.error} accessibilityLiveRegion="assertive">{error.text}</Text>}
+              <Button
+                testID="sheet.save"
+                label={editId !== null ? 'Save changes' : `Save ${kind}`}
+                busy={saving}
+                onPress={() => save(close)}
+                style={styles.save}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View>
+      <Text style={styles.label}>{title}</Text>
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  header: {
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { ...TYPE.title, color: COLORS.textPrimary },
+  close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -SPACING.sm },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { gap: SPACING.lg, paddingTop: SPACING.xxs, paddingBottom: SPACING.md },
+  kinds: { flexDirection: 'row', padding: SPACING.xxs, borderRadius: RADIUS.pill, backgroundColor: COLORS.surfaceElevated },
+  kind: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill },
+  kindSelected: { backgroundColor: COLORS.surfacePressed },
+  kindText: { ...TYPE.bodyStrong, color: COLORS.textSecondary },
+  kindTextSelected: { color: COLORS.textPrimary },
+  label: { ...TYPE.bodyStrong, color: COLORS.textPrimary, marginBottom: SPACING.xs },
+  amountBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  backButton: { padding: SPACING.xs },
-  backIcon: { color: COLORS.textPrimary, fontSize: 24 },
-  title: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-  },
-  scrollContent: {
-    paddingBottom: SPACING.xl,
-  },
-  amountDisplay: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: SPACING.xxxl,
-    paddingHorizontal: SPACING.screenHorizontal,
-  },
-  currencyPrefix: {
-    fontFamily: FONTS.displayBold,
-    fontSize: 48,
-    color: COLORS.textSecondary,
-    marginRight: SPACING.xs,
-  },
-  amountText: {
-    fontFamily: FONTS.displayBold,
-    fontSize: 56,
-    color: COLORS.textPrimary,
-  },
-  amountTextPlaceholder: {
-    color: COLORS.textTertiary,
-  },
-  blinkingCursor: {
-    width: 3,
-    height: 48,
-    backgroundColor: COLORS.primary,
-    marginLeft: SPACING.xs,
-  },
-  dateTimeSubtext: {
-    textAlign: 'center',
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.bodySmall,
-    color: COLORS.textSecondary,
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.xxxl,
-  },
-  categoryScroll: {
-    paddingHorizontal: SPACING.screenHorizontal,
-    gap: SPACING.sm,
-    marginBottom: SPACING.xl,
-    alignItems: 'center',
-  },
-  categoryChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surfaceElevated,
-    paddingVertical: SPACING.sm,
+    gap: SPACING.xs,
     paddingHorizontal: SPACING.md,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
-  },
-  categoryIcon: {
-    marginRight: SPACING.xs,
-    fontSize: 16,
-  },
-  categoryLabel: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.bodySmall,
-    color: COLORS.textSecondary,
-  },
-  categoryLabelSelected: {
-    color: COLORS.background,
-  },
-  noteContainer: {
-    paddingHorizontal: SPACING.screenHorizontal,
-    marginBottom: SPACING.md,
-  },
-  noteInput: {
-    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADIUS.md,
-    padding: SPACING.md,
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.textPrimary,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.borderControl,
+    backgroundColor: COLORS.surfaceElevated,
   },
-  keyboardArea: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingBottom: SPACING.huge,
-    paddingTop: SPACING.lg,
-  },
-  numpad: {
-    gap: SPACING.sm,
-    marginBottom: SPACING.lg,
-  },
-  numRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  numKey: {
-    width: '30%',
-    aspectRatio: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-  },
-  numText: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h2,
+  rupee: { fontFamily: TYPE.bodyStrong.fontFamily, fontSize: 32, color: COLORS.textPrimary },
+  amount: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 60,
+    fontFamily: TYPE.bodyStrong.fontFamily,
+    fontSize: 32,
     color: COLORS.textPrimary,
   },
-  saveButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.xl,
-    alignItems: 'center',
+  fieldError: { borderColor: COLORS.danger },
+  error: { ...TYPE.small, color: COLORS.danger, marginTop: SPACING.xs },
+  hint: { ...TYPE.small, color: COLORS.textSecondary, marginTop: SPACING.xs },
+  near: { color: COLORS.warning },
+  over: { color: COLORS.danger },
+  note: {
+    minHeight: 52,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderControl,
+    backgroundColor: COLORS.surfaceElevated,
+    fontFamily: TYPE.body.fontFamily,
+    fontSize: TYPE.body.fontSize,
+    color: COLORS.textPrimary,
   },
-  saveButtonDisabled: {
-    backgroundColor: COLORS.surfaceHover,
-  },
-  saveButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.background,
-  }
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
+  save: { marginTop: SPACING.xs },
 });

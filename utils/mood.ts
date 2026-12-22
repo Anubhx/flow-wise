@@ -9,7 +9,7 @@ export interface DaySpend {
 /**
  * Calculate the Money Mood Score for a week.
  * Max 100 points:
- *  - 70pts: 10 pts per day under daily budget
+ *  - 70pts: share of the days so far that stayed under the daily budget
  *  - 10pts: bonus for no spike day (no day > 2x daily average)
  *  - 10pts: bonus for making a goal deposit this week
  *  - 10pts: self-report modifier (-10 to +10)
@@ -29,7 +29,8 @@ export function calculateMoodScore({
 
   // --- Days in budget (70 pts max) ---
   const daysInBudget = dailySpends.filter(d => d.totalPaise <= dailyBudget).length;
-  const budgetScore = daysInBudget * 10; // 10 per day, max 70 (7 days)
+  // Judged on the days so far, so a good Wednesday is not marked down for Thursday
+  const budgetScore = dailySpends.length > 0 ? Math.round((daysInBudget / dailySpends.length) * 70) : 0;
 
   // --- No spike day (10 pts) ---
   const totalSpend = dailySpends.reduce((s, d) => s + d.totalPaise, 0);

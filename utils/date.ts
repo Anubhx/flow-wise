@@ -67,15 +67,16 @@ export function daysLeftInMonth(now: Date = new Date()): number {
   return last - now.getDate() + 1;
 }
 
-/** Consecutive days with at least one logged transaction, ending today or yesterday. */
-export function computeStreak(dayKeys: string[], now: Date = new Date()): number {
-  const set = new Set(dayKeys);
-  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (!set.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1); // today not logged yet
-  let streak = 0;
-  while (set.has(dayKey(cursor))) {
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
+/** The weeks of a month, Monday first, with null for days outside it. */
+export function monthGrid(month: Date): (Date | null)[][] {
+  const y = month.getFullYear();
+  const m = month.getMonth();
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7; // Monday = 0
+  const count = new Date(y, m + 1, 0).getDate();
+  const cells: (Date | null)[] = [
+    ...Array<null>(lead).fill(null),
+    ...Array.from({ length: count }, (_, i) => new Date(y, m, i + 1)),
+  ];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }

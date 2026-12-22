@@ -1,31 +1,27 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
-import { useCallback, useState, useMemo } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, SectionList, TextInput } from 'react-native';
+import { useState, useMemo } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, CATEGORIES } from '@/constants';
+import Icon from '@/components/ui/Icon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
+import ErrorState from '@/components/ui/ErrorState';
+import { useLoad } from '@/hooks/useLoad';
+import TransactionRow, { categoryLabel, type Transaction } from '@/components/transactions/TransactionRow';
+import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 type FilterMode = 'all' | 'expense' | 'income';
 
+const NONE: Transaction[] = [];
+
 export default function AllTransactionsScreen() {
-  const router = useRouter();
   const db = useSQLiteContext();
-  const [transactions, setTransactions] = useState<any[]>([]);
+  const { data, failed, reload } = useLoad(
+    () => db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY transaction_date DESC, id DESC'),
+    [db]
+  );
+  const transactions = data ?? NONE;
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterMode>('all');
-
-  useFocusEffect(
-    useCallback(() => {
-      let isMounted = true;
-      async function load() {
-        const txs = await db.getAllAsync(
-          `SELECT * FROM transactions ORDER BY transaction_date DESC`
-        );
-        if (isMounted) setTransactions(txs);
-      }
-      load();
-      return () => { isMounted = false; };
-    }, [])
-  );
 
   const filtered = useMemo(() => {
     let list = transactions;
@@ -33,7 +29,7 @@ export default function AllTransactionsScreen() {
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(t =>
-        t.category.toLowerCase().includes(q) ||
+        categoryLabel(t.category).toLowerCase().includes(q) ||
         (t.note && t.note.toLowerCase().includes(q))
       );
     }
@@ -42,64 +38,33 @@ export default function AllTransactionsScreen() {
 
   // Group by month
   const grouped = useMemo(() => {
-    const map: Record<string, any[]> = {};
+    const map: Record<string, Transaction[]> = {};
     filtered.forEach(tx => {
       const d = new Date(tx.transaction_date);
       const key = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
       if (!map[key]) map[key] = [];
       map[key].push(tx);
     });
-    return Object.entries(map);
+    return Object.entries(map).map(([title, rows]) => ({ title, data: rows }));
   }, [filtered]);
 
-  const renderRow = (tx: any) => {
-    const cat = CATEGORIES.find(c => c.id === tx.category);
-    const isExpense = tx.type === 'expense';
-    return (
-      <TouchableOpacity
-        key={tx.id}
-        style={styles.txRow}
-        onPress={() => router.push(`/transaction/${tx.id}`)}
-      >
-        <View style={[styles.txIcon, { backgroundColor: cat?.bgColor ?? COLORS.surfaceHover }]}>
-          <Text style={styles.txIconText}>{cat?.icon ?? '📝'}</Text>
-        </View>
-        <View style={styles.txInfo}>
-          <Text style={styles.txName}>{cat?.label ?? tx.category}</Text>
-          <Text style={styles.txDate}>
-            {new Date(tx.transaction_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-            {tx.note ? ` · ${tx.note}` : ''}
-          </Text>
-        </View>
-        <Text style={[styles.txAmount, { color: isExpense ? COLORS.danger : COLORS.primary }]}>
-          {isExpense ? '-' : '+'}{CURRENCY.format(tx.amount)}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
-
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>All Transactions</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="All transactions" />
 
       <View style={styles.searchBar}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <View style={styles.searchIcon}><Icon name="search" color={COLORS.textSecondary} size={20} /></View>
         <TextInput
           style={styles.searchInput}
           placeholder="Search by category or note…"
           placeholderTextColor={COLORS.textTertiary}
           value={search}
+              accessibilityLabel="Search transactions"
           onChangeText={setSearch}
         />
         {search ? (
-          <TouchableOpacity onPress={() => setSearch('')}>
-            <Text style={styles.clearIcon}>✕</Text>
+          <TouchableOpacity onPress={() => setSearch('')} style={styles.clearIcon} accessibilityRole="button" accessibilityLabel="Clear search">
+            <Icon name="close" color={COLORS.textSecondary} size={18} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -110,6 +75,8 @@ export default function AllTransactionsScreen() {
             key={f}
             style={[styles.filterChip, filter === f && styles.filterChipActive]}
             onPress={() => setFilter(f)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: filter === f }}
           >
             <Text style={[styles.filterText, filter === f && styles.filterTextActive]}>
               {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -118,44 +85,32 @@ export default function AllTransactionsScreen() {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {grouped.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyEmoji}>📭</Text>
-            <Text style={styles.emptyText}>No transactions found</Text>
-          </View>
-        ) : (
-          grouped.map(([month, txs]) => (
-            <View key={month}>
-              <Text style={styles.monthHeader}>{month}</Text>
-              <View style={styles.txList}>
-                {txs.map(renderRow)}
-              </View>
+      {failed ? <ErrorState what="Your transactions" onRetry={reload} /> : !data ? null : (
+        <SectionList
+          sections={grouped}
+          keyExtractor={tx => String(tx.id)}
+          contentContainerStyle={styles.scrollContent}
+          stickySectionHeadersEnabled={false}
+          keyboardShouldPersistTaps="handled"
+          renderSectionHeader={({ section }) => (
+            <Text style={styles.monthHeader} accessibilityRole="header">{section.title}</Text>
+          )}
+          renderItem={({ item, index, section }) => <TransactionRow tx={item} last={index === section.data.length - 1} />}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <View style={styles.emptyIcon}><Icon name="inbox" color={COLORS.textSecondary} size={48} /></View>
+              <Text style={styles.emptyText}>
+                {transactions.length === 0 ? 'Expenses you add will show here.' : 'Nothing matches your search.'}
+              </Text>
             </View>
-          ))
-        )}
-      </ScrollView>
-    </View>
+          }
+        />
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  backBtn: { padding: SPACING.xs, width: 40 },
-  backIcon: { color: COLORS.textPrimary, fontSize: 22 },
-  title: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-  },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,10 +119,10 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
+    borderColor: COLORS.borderControl,
     marginBottom: SPACING.md,
   },
-  searchIcon: { fontSize: 16, marginRight: SPACING.sm },
+  searchIcon: { marginRight: SPACING.sm },
   searchInput: {
     flex: 1,
     paddingVertical: SPACING.md,
@@ -175,7 +130,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.body,
     color: COLORS.textPrimary,
   },
-  clearIcon: { fontSize: 14, color: COLORS.textSecondary, paddingLeft: SPACING.sm },
+  clearIcon: { paddingLeft: SPACING.sm },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: SPACING.screenHorizontal,
@@ -208,52 +163,11 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.caption,
     color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
     marginTop: SPACING.xl,
     marginBottom: SPACING.sm,
   },
-  txList: {
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADIUS.card,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
-  },
-  txRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: SPACING.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.border,
-  },
-  txIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: SPACING.md,
-  },
-  txIconText: { fontSize: 20 },
-  txInfo: { flex: 1 },
-  txName: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.textPrimary,
-    marginBottom: 2,
-  },
-  txDate: {
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.caption,
-    color: COLORS.textSecondary,
-  },
-  txAmount: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-  },
   empty: { alignItems: 'center', paddingTop: SPACING.xxxl * 2 },
-  emptyEmoji: { fontSize: 48, marginBottom: SPACING.md },
+  emptyIcon: { marginBottom: SPACING.md },
   emptyText: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.body,

@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
 import { useSignUp } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 export default function VerifyScreen() {
@@ -24,13 +27,13 @@ export default function VerifyScreen() {
 
       if (completeSignUp.status === 'complete') {
         await setActive({ session: completeSignUp.createdSessionId });
-        router.replace('/(tabs)');
+        // AuthGate routes to setup or the app once the session is active
       } else {
-        console.warn('Verification incomplete', completeSignUp);
+        console.warn('Verification incomplete', completeSignUp.status);
         setError('Verification not complete. Please check the code.');
       }
     } catch (err: any) {
-      console.error('Verification error', err);
+      console.warn('Verification failed', err?.errors?.[0]?.code);
       setError(err.errors?.[0]?.message || 'Invalid verification code');
     } finally {
       setLoading(false);
@@ -38,29 +41,27 @@ export default function VerifyScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
-    >
+    <Screen avoidKeyboard>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>←</Text>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+            <Icon name="back" color={COLORS.textPrimary} size={22} />
           </TouchableOpacity>
           <Text style={styles.logo}>FlowWise</Text>
         </View>
 
         <View style={styles.form}>
-          <Text style={styles.title}>Verify Email</Text>
+          <Text style={styles.title} accessibilityRole="header">Verify email</Text>
           <Text style={styles.subtitle}>Enter the 6-digit code sent to your inbox.</Text>
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {error ? <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text> : null}
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Verification Code</Text>
             <TextInput
               autoCapitalize="none"
               value={code}
+              accessibilityLabel="Six-digit verification code"
               placeholder="123456"
               placeholderTextColor={COLORS.textSecondary}
               onChangeText={setCode}
@@ -70,39 +71,25 @@ export default function VerifyScreen() {
             />
           </View>
 
-          <TouchableOpacity
-            style={[styles.verifyButton, loading && styles.buttonDisabled]}
-            onPress={onVerifyPress}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color={COLORS.background} />
-            ) : (
-              <Text style={styles.verifyButtonText}>Verify Email</Text>
-            )}
-          </TouchableOpacity>
+          <Button label="Verify email" busy={loading} onPress={onVerifyPress} />
         </View>
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>Didn't receive the code? </Text>
-          <TouchableOpacity onPress={() => signUp?.prepareEmailAddressVerification({ strategy: 'email_code' })}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => signUp?.prepareEmailAddressVerification({ strategy: 'email_code' })}>
             <Text style={styles.resendLink}>Resend</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0D0F14',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop + SPACING.lg,
+    paddingTop: SPACING.md + SPACING.lg,
     paddingBottom: SPACING.xl,
   },
   header: {
@@ -118,10 +105,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.md,
-  },
-  backButtonText: {
-    color: COLORS.textPrimary,
-    fontSize: 24,
   },
   logo: {
     fontFamily: FONTS.displayBold,
@@ -160,7 +143,7 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
+    borderColor: COLORS.borderControl,
     borderRadius: RADIUS.lg,
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.md,
@@ -169,21 +152,6 @@ const styles = StyleSheet.create({
     letterSpacing: 4,
     textAlign: 'center',
     fontSize: 24,
-  },
-  verifyButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.xl,
-    alignItems: 'center',
-    marginTop: SPACING.md,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  verifyButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.background,
   },
   footer: {
     flexDirection: 'row',

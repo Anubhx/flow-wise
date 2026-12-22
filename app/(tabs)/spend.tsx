@@ -1,407 +1,149 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import Svg, { Path, Circle } from 'react-native-svg';
-import { periodStartISO, daysIntoPeriod, type SpendPeriod } from '@/utils/date';
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, EXPENSE_CATEGORIES } from '@/constants';
+import { categoryLabel, type Transaction } from '@/components/transactions/TransactionRow';
+import Button from '@/components/ui/Button';
+import ErrorState from '@/components/ui/ErrorState';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import { COLORS, CURRENCY, RADIUS, SPACING, TYPE } from '@/constants';
+import { useLoad } from '@/hooks/useLoad';
+import { daysIntoPeriod, periodStartISO, type SpendPeriod } from '@/utils/date';
 
-type Period = SpendPeriod;
+const PERIODS: SpendPeriod[] = ['Week', 'Month', 'Quarter'];
 
-// ─── Pure SVG Donut Chart (works in Expo Go — no native build required) ───────
-
-interface DonutSlice {
-  color: string;
-  value: number; // percentage 0-100
-}
-
-function DonutChart({ slices, size = 220, thickness = 36 }: {
-  slices: DonutSlice[];
-  size?: number;
-  thickness?: number;
-}) {
-  const r = (size - thickness) / 2;
-  const cx = size / 2;
-  const cy = size / 2;
-
-  const paths: { d: string; color: string }[] = [];
-  let startAngle = -Math.PI / 2; // 12 o'clock
-
-  slices.forEach(slice => {
-    if (slice.value <= 0) return;
-    const sweep = (slice.value / 100) * 2 * Math.PI;
-    const endAngle = startAngle + sweep;
-    const x1 = cx + r * Math.cos(startAngle);
-    const y1 = cy + r * Math.sin(startAngle);
-    const x2 = cx + r * Math.cos(endAngle);
-    const y2 = cy + r * Math.sin(endAngle);
-    const largeArc = sweep > Math.PI ? 1 : 0;
-    paths.push({ d: `M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2}`, color: slice.color });
-    startAngle = endAngle;
-  });
-
-  return (
-    <Svg width={size} height={size}>
-      <Circle cx={cx} cy={cy} r={r} fill="none" stroke={COLORS.surfaceHover} strokeWidth={thickness} />
-      {paths.map((p, i) => (
-        <Path key={i} d={p.d} fill="none" stroke={p.color} strokeWidth={thickness} strokeLinecap="butt" />
-      ))}
-    </Svg>
-  );
-}
-
-// ─── Screen ───────────────────────────────────────────────────────────────────
-
+/** Where the money went: a total for the period, then every category, largest first. */
 export default function SpendScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const [period, setPeriod] = useState<Period>('Month');
-  const [rawTx, setRawTx] = useState<any[]>([]);
+  const [period, setPeriod] = useState<SpendPeriod>('Month');
 
-  useFocusEffect(
-    useCallback(() => {
-      let isMounted = true;
-      async function loadData() {
-        try {
-          const txs = await db.getAllAsync(
-            `SELECT * FROM transactions WHERE type='expense' AND transaction_date >= ? ORDER BY transaction_date DESC`,
-            [periodStartISO(period)]
-          );
-          if (isMounted) setRawTx(txs);
-        } catch (e) {
-          console.error(e);
-        }
-      }
-      loadData();
-      return () => { isMounted = false; };
-    }, [db, period])
+  const { data, failed, reload } = useLoad(
+    () => db.getAllAsync<Pick<Transaction, 'amount' | 'category'>>(
+      `SELECT category, SUM(amount) AS amount FROM transactions
+       WHERE type = 'expense' AND transaction_date >= ? GROUP BY category ORDER BY amount DESC`,
+      [periodStartISO(period)]
+    ),
+    [db, period]
   );
-
-  const chartData = useMemo(() => {
-    const categoryTotals: Record<string, number> = {};
-    let total = 0;
-    rawTx.forEach(tx => {
-      categoryTotals[tx.category] = (categoryTotals[tx.category] || 0) + tx.amount;
-      total += tx.amount;
-    });
-    const aggregated = Object.keys(categoryTotals).map(catId => {
-      const details = EXPENSE_CATEGORIES.find(c => c.id === catId);
-      return {
-        label: details?.label ?? catId,
-        color: details?.color ?? COLORS.neutral,
-        id: catId,
-        rawPaise: categoryTotals[catId],
-        percentage: total > 0 ? (categoryTotals[catId] / total) * 100 : 0,
-      };
-    });
-    aggregated.sort((a, b) => b.rawPaise - a.rawPaise);
-    return { totalPaise: total, data: aggregated };
-  }, [rawTx]);
-
-  const donutSlices: DonutSlice[] = chartData.data.map(d => ({
-    color: d.color,
-    value: d.percentage,
-  }));
+  const total = useMemo(() => (data ?? []).reduce((sum, c) => sum + c.amount, 0), [data]);
 
   return (
-    <View style={styles.container}>
+    <Screen>
       <View style={styles.header}>
-        <Text style={styles.title}>Spending</Text>
-        <View style={styles.periodSelector}>
-          {(['Week', 'Month', 'Quarter'] as Period[]).map(p => (
+        <Text style={styles.title} accessibilityRole="header">Spending</Text>
+        <View style={styles.periods} accessibilityRole="radiogroup" accessibilityLabel="Period">
+          {PERIODS.map(p => (
             <TouchableOpacity
               key={p}
-              style={[styles.periodTab, period === p && styles.periodTabActive]}
+              style={[styles.period, period === p && styles.periodSelected]}
               onPress={() => setPeriod(p)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: period === p }}
             >
-              <Text style={[styles.periodText, period === p && styles.periodTextActive]}>{p}</Text>
+              <Text style={[styles.periodText, period === p && styles.periodTextSelected]}>{p}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Stat Cards */}
-        <View style={styles.statsContainer}>
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false} 
-            contentContainerStyle={styles.statsScrollContent}
-          >
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Avg. Daily</Text>
-              <Text style={styles.statValue}>
-                {CURRENCY.format(Math.round(chartData.totalPaise / daysIntoPeriod(period)), true)}
+      {failed ? <ErrorState what="Your spending" onRetry={reload} /> : !data ? null : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <View accessible>
+            <Text style={styles.label}>Spent this {period.toLowerCase()}</Text>
+            <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>
+              {CURRENCY.format(total)}
+            </Text>
+            {total > 0 && (
+              <Text style={styles.label}>
+                {CURRENCY.format(Math.round(total / daysIntoPeriod(period)))} a day on average
               </Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Biggest Spend</Text>
-              <Text style={styles.statValue}>
-                {CURRENCY.format(Math.max(...rawTx.map(t => t.amount), 0), true)}
-              </Text>
-            </View>
-            <View style={styles.statCard}>
-              <Text style={styles.statLabel}>Top Category</Text>
-              <Text style={styles.statValue}>
-                {chartData.data[0]?.label || 'None'}
-              </Text>
-            </View>
-          </ScrollView>
-        </View>
+            )}
+          </View>
 
-        <TouchableOpacity onPress={() => router.push('/transaction/all')} style={{ alignSelf: 'flex-end', marginBottom: 8 }}>
-          <Text style={{ fontFamily: FONTS.bodyMedium, color: COLORS.primary }}>All transactions →</Text>
-        </TouchableOpacity>
-
-        <View style={styles.totalBox}>
-          <Text style={styles.totalLabel}>Total Spent · {period === 'Week' ? 'this week' : period === 'Month' ? 'this month' : 'this quarter'}</Text>
-          <Text style={styles.totalAmount}>{CURRENCY.format(chartData.totalPaise)}</Text>
-        </View>
-
-        {/* Donut chart */}
-        <View style={styles.chartContainer}>
-          {chartData.data.length > 0 ? (
-            <View style={styles.chartWrapper}>
-              <DonutChart slices={donutSlices} size={220} thickness={36} />
-              <View style={styles.chartCenterOverlay}>
-                <Text style={styles.chartCenterLabel}>Total</Text>
-                <Text style={styles.chartCenterValue}>
-                  {CURRENCY.format(chartData.totalPaise, true)}
-                </Text>
-              </View>
+          {data.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.label}>Expenses you add will be grouped by category here.</Text>
+              <Button label="Add expense" icon="plus" onPress={() => router.push('/expense/add')} />
             </View>
           ) : (
-            <View style={styles.emptyChart}>
-              <Text style={styles.emptyChartEmoji}>📊</Text>
-              <Text style={styles.emptyChartText}>No expenses yet</Text>
-              <Text style={styles.emptyChartSub}>Add your first expense to see analytics</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Legend */}
-        {chartData.data.length > 0 && (
-          <View style={styles.legendRow}>
-            {chartData.data.slice(0, 4).map(item => (
-              <View key={item.id} style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-                <Text style={styles.legendLabel}>{item.label}</Text>
+            <View>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.heading} accessibilityRole="header">Categories</Text>
+                <TouchableOpacity style={styles.link} onPress={() => router.push('/profile/budget-edit')} accessibilityRole="button">
+                  <Text style={styles.linkText}>Edit limits</Text>
+                </TouchableOpacity>
               </View>
-            ))}
-          </View>
-        )}
-
-        {/* Breakdown list */}
-        {chartData.data.length > 0 && (
-          <>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={styles.breakdownTitle}>Breakdown</Text>
-              <TouchableOpacity onPress={() => router.push('/profile/budget-edit')}>
-                <Text style={{ fontFamily: FONTS.bodyMedium, color: COLORS.primary }}>Edit budget</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.breakdownList}>
-              {chartData.data.map(item => {
-                const pct = Math.round(item.percentage);
+              {data.map(c => {
+                const share = c.amount / total;
                 return (
-                  <View key={item.id} style={styles.breakdownRow}>
-                    <View style={styles.bdTop}>
-                      <View style={[styles.bdDot, { backgroundColor: item.color }]} />
-                      <Text style={styles.bdLabel}>{item.label}</Text>
-                      <Text style={styles.bdPercent}>{pct}%</Text>
-                      <Text style={styles.bdAmount}>{CURRENCY.format(item.rawPaise)}</Text>
+                  <View
+                    key={c.category}
+                    style={styles.row}
+                    accessible
+                    accessibilityLabel={`${categoryLabel(c.category)}, ${CURRENCY.format(c.amount)}, ${Math.round(share * 100)} percent`}
+                  >
+                    <Icon name={c.category} color={COLORS.textPrimary} />
+                    <View style={styles.rowBody}>
+                      <View style={styles.rowTop}>
+                        <Text style={styles.name}>{categoryLabel(c.category)}</Text>
+                        <Text style={styles.amount}>{CURRENCY.format(c.amount)}</Text>
+                      </View>
+                      <View style={styles.track}>
+                        {/* Against the largest category, so small ones can still be compared */}
+                        <View style={[styles.fill, { width: `${Math.max(1, (c.amount / data[0].amount) * 100)}%` }]} />
+                      </View>
                     </View>
-                    <View style={styles.bdBarTrack}>
-                      <View style={[styles.bdBarFill, { width: `${pct}%`, backgroundColor: item.color }]} />
-                    </View>
+                    <Text style={styles.share}>{Math.round(share * 100)}%</Text>
                   </View>
                 );
               })}
+              <Button
+                label="All transactions"
+                kind="secondary"
+                onPress={() => router.push('/transaction/all')}
+                style={styles.all}
+              />
             </View>
-          </>
-        )}
-      </ScrollView>
-    </View>
+          )}
+        </ScrollView>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: {
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  title: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h2,
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
-  },
-  periodSelector: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADIUS.pill,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
-  },
-  periodTab: {
+  header: { paddingHorizontal: SPACING.screenHorizontal, paddingTop: SPACING.md, gap: SPACING.md },
+  title: { ...TYPE.title, color: COLORS.textPrimary },
+  periods: { flexDirection: 'row', gap: SPACING.xs },
+  period: {
     flex: 1,
-    paddingVertical: SPACING.sm,
-    alignItems: 'center',
-    borderRadius: RADIUS.pill,
-  },
-  periodTabActive: { backgroundColor: COLORS.surfaceHover },
-  periodText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.bodySmall,
-    color: COLORS.textSecondary,
-  },
-  periodTextActive: { color: COLORS.textPrimary },
-  scrollContent: {
-    paddingHorizontal: 0,
-    paddingBottom: SPACING.huge,
-  },
-  statsContainer: {
-    marginTop: SPACING.md,
-    marginBottom: SPACING.lg,
-  },
-  statsScrollContent: {
-    paddingHorizontal: SPACING.screenHorizontal,
-    gap: SPACING.md,
-  },
-  statCard: {
-    backgroundColor: COLORS.surfaceElevated,
-    padding: SPACING.lg,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
-    minWidth: 140,
-  },
-  statLabel: {
-    fontFamily: FONTS.body,
-    fontSize: 10,
-    color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  statValue: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h4,
-    color: COLORS.textPrimary,
-  },
-  totalBox: { alignItems: 'center', paddingVertical: SPACING.xl },
-  totalLabel: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.bodySmall,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  totalAmount: {
-    fontFamily: FONTS.displayBold,
-    fontSize: 42,
-    color: COLORS.textPrimary,
-  },
-  chartContainer: { alignItems: 'center', marginBottom: SPACING.xl },
-  chartWrapper: {
-    position: 'relative',
-    width: 220,
-    height: 220,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chartCenterOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chartCenterLabel: {
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.caption,
-    color: COLORS.textSecondary,
-    marginBottom: 2,
-  },
-  chartCenterValue: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-  },
-  emptyChart: { alignItems: 'center', paddingVertical: SPACING.xxxl },
-  emptyChartEmoji: { fontSize: 48, marginBottom: SPACING.md },
-  emptyChartText: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  emptyChartSub: {
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.textSecondary,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.md,
-    justifyContent: 'center',
-    marginBottom: SPACING.xl,
-  },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendLabel: {
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.caption,
-    color: COLORS.textSecondary,
-  },
-  breakdownTitle: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
-  },
-  breakdownList: { gap: SPACING.sm },
-  breakdownRow: {
-    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADIUS.md,
-    padding: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
+    borderColor: 'transparent',
   },
-  bdTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  bdDot: { width: 10, height: 10, borderRadius: 5, marginRight: SPACING.sm },
-  bdLabel: {
-    flex: 1,
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.textPrimary,
-  },
-  bdPercent: {
-    fontFamily: FONTS.body,
-    fontSize: FONT_SIZE.caption,
-    color: COLORS.textSecondary,
-    marginRight: SPACING.sm,
-  },
-  bdAmount: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.textPrimary,
-  },
-  bdBarTrack: {
-    height: 4,
-    backgroundColor: COLORS.surfaceHover,
-    borderRadius: RADIUS.pill,
-    overflow: 'hidden',
-  },
-  bdBarFill: {
-    height: 4,
-    borderRadius: RADIUS.pill,
-  },
+  periodSelected: { backgroundColor: COLORS.surfaceElevated, borderColor: COLORS.borderControl },
+  periodText: { ...TYPE.bodyStrong, color: COLORS.textSecondary },
+  periodTextSelected: { color: COLORS.textPrimary },
+  content: { padding: SPACING.screenHorizontal, paddingBottom: SPACING.xxl, gap: SPACING.xxl },
+  label: { ...TYPE.body, color: COLORS.textSecondary },
+  total: { ...TYPE.amountHero, fontSize: 56, lineHeight: 64, letterSpacing: -2, color: COLORS.textPrimary },
+  empty: { gap: SPACING.md },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heading: { ...TYPE.heading, color: COLORS.textPrimary },
+  link: { minHeight: 48, justifyContent: 'center', paddingLeft: SPACING.sm },
+  linkText: { ...TYPE.smallStrong, color: COLORS.primary },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minHeight: 64, paddingVertical: SPACING.xs },
+  rowBody: { flex: 1, minWidth: 0, gap: SPACING.xs },
+  rowTop: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: SPACING.sm },
+  name: { ...TYPE.body, color: COLORS.textPrimary },
+  amount: { ...TYPE.body, color: COLORS.textPrimary },
+  track: { height: 4, borderRadius: 2, backgroundColor: COLORS.surfaceHover, overflow: 'hidden' },
+  fill: { height: 4, borderRadius: 2, backgroundColor: COLORS.textSecondary },
+  share: { ...TYPE.small, color: COLORS.textSecondary, minWidth: 40, textAlign: 'right' },
+  all: { marginTop: SPACING.md },
 });

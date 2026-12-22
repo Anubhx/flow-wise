@@ -1,0 +1,98 @@
+# Tests every change, then builds installable apps for the iOS Simulator and the
+# Android Emulator. Download them from the run page, or with:
+#   gh run download <run-id> -n flowwise-ios-simulator
+#   gh run download <run-id> -n flowwise-android-emulator
+#
+# The apps need a Clerk key to start. Add the repository VARIABLE (not secret: it is
+# publishable and ends up in the app) EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY, using a
+# pk_test_ key. The Gemini key is left out on purpose: anything in the app can be read.
+name: Mobile build
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run typecheck
+      - run: npm test -- --ci
+
+  ios-simulator:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check the Clerk key
+        run: test -n "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" || echo "::warning::No Clerk key set, so the app will build but not start. See the top of mobile-build.yml."
+      - run: npm ci --legacy-peer-deps
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/FlowWise.xcworkspace -scheme FlowWise \
+            -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      # A tarball, because artifact zips drop the executable bit inside .app
+      - run: tar -czf FlowWise.app.tar.gz -C build/ios/Build/Products/Release-iphonesimulator FlowWise.app
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flowwise-ios-simulator
+          path: FlowWise.app.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  android-emulator:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Check the Clerk key
+        run: test -n "$EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY" || echo "::warning::No Clerk key set, so the app will build but not start. See the top of mobile-build.yml."
+      - run: npm ci --legacy-peer-deps
+      - run: npx expo prebuild --platform android --no-install
+      # Signed with the template's debug key: installs on emulators, never for the store
+      - run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64,arm64-v8a
+        working-directory: android
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: flowwise-android-emulator
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7

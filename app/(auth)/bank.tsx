@@ -3,6 +3,9 @@ import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { BANKS } from '@/utils/banks';
 import { useAuthStore } from '@/store/useAuthStore';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 
@@ -19,15 +22,15 @@ export default function BankScreen() {
   const selected = BANKS.find(b => b.id === selectedBank);
 
   return (
-    <View style={styles.container}>
+    <Screen>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backIcon}>‹</Text>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+            <Icon name="back" color={COLORS.textPrimary} size={22} />
           </TouchableOpacity>
           <Text style={styles.stepLabel}>Step 2 of 3</Text>
-          <TouchableOpacity onPress={() => next(undefined)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => next(undefined)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Text style={styles.skipRight}>Skip for now</Text>
           </TouchableOpacity>
         </View>
@@ -41,10 +44,12 @@ export default function BankScreen() {
           {BANKS.map(b => {
             const isSelected = selectedBank === b.id;
             return (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 key={b.id}
                 style={[styles.bankCard, isSelected && styles.bankCardActive]}
                 onPress={() => setSelectedBank(b.id)}
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={b.subtitle}
                 activeOpacity={0.75}
               >
                 {/* Icon */}
@@ -70,7 +75,7 @@ export default function BankScreen() {
         {/* Manual link */}
         <View style={styles.manualRow}>
           <Text style={styles.manualText}>Or </Text>
-          <TouchableOpacity onPress={() => next(undefined)}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => next(undefined)}>
             <Text style={styles.manualLink}>enter manually</Text>
           </TouchableOpacity>
           <Text style={styles.manualText}> — skip for now</Text>
@@ -79,30 +84,21 @@ export default function BankScreen() {
 
       {/* Footer CTA */}
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.continueButton, !selectedBank && styles.continueButtonDisabled]}
+        <Button
+          label={selected ? `Continue with ${selected.name}` : 'Select a bank'}
           onPress={() => next(selectedBank)}
-          disabled={!selectedBank}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.continueButtonText}>
-            {selected ? `Continue with ${selected.name} →` : 'Select a bank'}
-          </Text>
-        </TouchableOpacity>
+          disabled={!selected}
+        />
       </View>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0D0F14',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
+    paddingTop: SPACING.md,
     paddingBottom: 24,
   },
   headerRow: {
@@ -115,25 +111,19 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#1C1F2A',
+    backgroundColor: COLORS.surfaceElevated,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  backIcon: {
-    fontSize: 28,
-    color: COLORS.textPrimary,
-    lineHeight: 32,
-    marginTop: -2,
   },
   stepLabel: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.bodySmall,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   skipRight: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.bodySmall,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   title: {
     fontFamily: FONTS.displayBold,
@@ -144,7 +134,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.body,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
     marginBottom: 28,
   },
   bankList: {
@@ -153,16 +143,16 @@ const styles = StyleSheet.create({
   bankCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#181B26',
+    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     padding: 16,
     borderWidth: 1.5,
-    borderColor: '#2A2F40',
+    borderColor: COLORS.borderEmphasized,
     gap: 14,
   },
   bankCardActive: {
     borderColor: COLORS.primary,
-    backgroundColor: 'rgba(42,255,214,0.06)',
+    backgroundColor: COLORS.primaryBg,
   },
   bankIconBox: {
     width: 48,
@@ -180,7 +170,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bankName: {
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.body,
     color: COLORS.textPrimary,
     marginBottom: 2,
@@ -188,14 +178,14 @@ const styles = StyleSheet.create({
   bankSubtitle: {
     fontFamily: FONTS.body,
     fontSize: 13,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   radioOuter: {
     width: 24,
     height: 24,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: 'rgba(42,255,214,0.5)',
+    borderColor: COLORS.borderControl,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -207,7 +197,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#0D0F14',
+    backgroundColor: COLORS.background,
   },
   manualRow: {
     flexDirection: 'row',
@@ -218,7 +208,7 @@ const styles = StyleSheet.create({
   manualText: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.body,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   manualLink: {
     fontFamily: FONTS.bodyMedium,
@@ -229,20 +219,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: 40,
     paddingTop: 12,
-  },
-  continueButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 17,
-    borderRadius: 100,
-    alignItems: 'center',
-  },
-  continueButtonDisabled: {
-    backgroundColor: '#1E2330',
-  },
-  continueButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 17,
-    color: '#0D0F14',
-    letterSpacing: 0.2,
   },
 });

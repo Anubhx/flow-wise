@@ -1,9 +1,16 @@
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { useState, useCallback } from 'react';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useState } from 'react';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import { notify } from '@/services/notifications';
+import Icon from '@/components/ui/Icon';
+import { goalIcon } from '@/utils/goalIcon';
+import Screen from '@/components/ui/Screen';
+import ErrorState from '@/components/ui/ErrorState';
+import { useLoad } from '@/hooks/useLoad';
+import Button from '@/components/ui/Button';
+import ScreenHeader from '@/components/ui/ScreenHeader';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY } from '@/constants';
 
 interface Goal {
@@ -25,44 +32,47 @@ export default function GoalDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const goalId = Number(id);
 
-  const [goal, setGoal] = useState<Goal | null>(null);
-  const [history, setHistory] = useState<Contribution[]>([]);
   const [amountStr, setAmountStr] = useState('');
 
-  const load = useCallback(async () => {
-    const g = await db.getFirstAsync<Goal>(`SELECT * FROM goals WHERE id = ?`, [goalId]);
-    const h = await db.getAllAsync<Contribution>(
+  const { data, failed, reload } = useLoad(async () => {
+    const goal = await db.getFirstAsync<Goal>(`SELECT * FROM goals WHERE id = ?`, [goalId]);
+    if (!goal) throw new Error(`No goal ${goalId}`);
+    const history = await db.getAllAsync<Contribution>(
       `SELECT id, amount, created_at FROM goal_contributions WHERE goal_id = ? ORDER BY id DESC`,
       [goalId]
     );
-    setGoal(g ?? null);
-    setHistory(h);
+    return { goal, history };
   }, [db, goalId]);
+  const goal = data?.goal ?? null;
+  const history = data?.history ?? [];
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  const notSaved = (e: unknown) => {
+    console.warn('Goal change failed', e);
+    Alert.alert('Not saved', 'Something went wrong. Try again.');
+  };
 
   const addMoney = async (paise: number) => {
     if (!goal || paise <= 0) return;
     const newSaved = goal.saved_amount + paise;
     const completed = newSaved >= goal.target_amount;
-    await db.withTransactionAsync(async () => {
+    try { await db.withTransactionAsync(async () => {
       await db.runAsync(`INSERT INTO goal_contributions (goal_id, amount) VALUES (?, ?)`, [goalId, paise]);
       await db.runAsync(`UPDATE goals SET saved_amount = ?, status = ? WHERE id = ?`, [
         newSaved, completed ? 'completed' : 'active', goalId,
       ]);
-    });
+    }); } catch (e) { return notSaved(e); }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setAmountStr('');
     const before = goal.saved_amount / goal.target_amount;
     const after = newSaved / goal.target_amount;
     const hit = [1, 0.75, 0.5].find(m => before < m && after >= m);
     if (hit) {
-      notify('goalMilestones', hit === 1 ? `🎉 ${goal.name} fully funded!` : `${goal.name} is ${hit * 100}% there`, 'Nice work — keep the momentum going.');
+      notify('goalMilestones', hit === 1 ? `${goal.name} fully funded!` : `${goal.name} is ${hit * 100}% there`, 'Nice work — keep the momentum going.');
     }
     if (completed && goal.status !== 'completed') {
-      Alert.alert('🎉 Goal reached!', `You've fully funded "${goal.name}". Amazing work.`);
+      Alert.alert('Goal reached', `You've fully funded "${goal.name}". Amazing work.`);
     }
-    load();
+    reload();
   };
 
   const undoContribution = (c: Contribution) => {
@@ -74,13 +84,13 @@ export default function GoalDetailScreen() {
         style: 'destructive',
         onPress: async () => {
           const newSaved = Math.max(0, goal.saved_amount - c.amount);
-          await db.withTransactionAsync(async () => {
+          try { await db.withTransactionAsync(async () => {
             await db.runAsync(`DELETE FROM goal_contributions WHERE id = ?`, [c.id]);
             await db.runAsync(`UPDATE goals SET saved_amount = ?, status = ? WHERE id = ?`, [
               newSaved, newSaved >= goal.target_amount ? 'completed' : 'active', goalId,
             ]);
-          });
-          load();
+          }); } catch (e) { return notSaved(e); }
+          reload();
         },
       },
     ]);
@@ -93,24 +103,22 @@ export default function GoalDetailScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          await db.withTransactionAsync(async () => {
+          try { await db.withTransactionAsync(async () => {
             await db.runAsync(`DELETE FROM goal_contributions WHERE goal_id = ?`, [goalId]);
             await db.runAsync(`DELETE FROM goals WHERE id = ?`, [goalId]);
-          });
+          }); } catch (e) { return notSaved(e); }
           router.back();
         },
       },
     ]);
   };
 
-  if (!goal) {
+  if (failed || !goal) {
     return (
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}><Text style={styles.iconText}>✕</Text></TouchableOpacity>
-        </View>
-        <Text style={styles.empty}>Goal not found.</Text>
-      </View>
+      <Screen modal>
+        <ScreenHeader title="Goal" leave="close" />
+        {failed && <ErrorState what="This goal" onRetry={reload} />}
+      </Screen>
     );
   }
 
@@ -121,19 +129,26 @@ export default function GoalDetailScreen() {
   const entered = Math.round((parseFloat(amountStr) || 0) * 100);
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}><Text style={styles.iconText}>✕</Text></TouchableOpacity>
-        <Text style={styles.title}>Goal</Text>
-        <TouchableOpacity onPress={() => router.push({ pathname: '/goal/add', params: { id: String(goalId) } })} style={styles.iconBtn}>
-          <Text style={styles.iconText}>✏️</Text>
-        </TouchableOpacity>
-      </View>
+    <Screen avoidKeyboard modal>
+      <ScreenHeader
+        title="Goal"
+        leave="close"
+        right={
+          <TouchableOpacity
+            onPress={() => router.push({ pathname: '/goal/add', params: { id: String(goalId) } })}
+            style={styles.iconBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Edit goal"
+          >
+            <Icon name="edit" color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
-          <View style={[styles.emojiBox, { backgroundColor: goal.color + '22' }]}>
-            <Text style={styles.emoji}>{goal.icon}</Text>
+          <View style={[styles.iconBox, { backgroundColor: goal.color + '22' }]}>
+            <Icon name={goalIcon(goal.icon)} color={goal.color} size={34} />
           </View>
           <Text style={styles.name}>{goal.name}</Text>
           <Text style={[styles.saved, { color: done ? COLORS.primary : goal.color }]}>{CURRENCY.format(goal.saved_amount)}</Text>
@@ -142,7 +157,7 @@ export default function GoalDetailScreen() {
             <View style={[styles.fill, { width: `${shown}%`, backgroundColor: done ? COLORS.primary : goal.color }]} />
           </View>
           <Text style={styles.remaining}>
-            {done ? '🎉 Goal reached' : `${CURRENCY.format(remaining)} to go`}
+            {done ? 'Goal reached' : `${CURRENCY.format(remaining)} to go`}
           </Text>
         </View>
 
@@ -153,6 +168,7 @@ export default function GoalDetailScreen() {
             <TextInput
               style={styles.input}
               value={amountStr}
+              accessibilityLabel="Amount to add in rupees"
               onChangeText={setAmountStr}
               placeholder="0"
               placeholderTextColor={COLORS.textTertiary}
@@ -162,23 +178,17 @@ export default function GoalDetailScreen() {
           </View>
           <View style={styles.chips}>
             {QUICK.map(q => (
-              <TouchableOpacity key={q} style={styles.chip} onPress={() => setAmountStr(String(q))}>
+              <TouchableOpacity accessibilityRole="button" key={q} style={styles.chip} onPress={() => setAmountStr(String(q))}>
                 <Text style={styles.chipText}>+₹{q.toLocaleString('en-IN')}</Text>
               </TouchableOpacity>
             ))}
             {remaining > 0 && (
-              <TouchableOpacity style={styles.chip} onPress={() => setAmountStr(String(Math.ceil(remaining / 100)))}>
+              <TouchableOpacity accessibilityRole="button" style={styles.chip} onPress={() => setAmountStr(String(Math.ceil(remaining / 100)))}>
                 <Text style={styles.chipText}>Finish it</Text>
               </TouchableOpacity>
             )}
           </View>
-          <TouchableOpacity
-            style={[styles.cta, entered <= 0 && { opacity: 0.4 }]}
-            disabled={entered <= 0}
-            onPress={() => addMoney(entered)}
-          >
-            <Text style={styles.ctaText}>Add to goal</Text>
-          </TouchableOpacity>
+          <Button label="Add to goal" disabled={entered <= 0} onPress={() => addMoney(entered)} />
         </View>
 
         <Text style={styles.section}>Deposits</Text>
@@ -187,62 +197,52 @@ export default function GoalDetailScreen() {
         ) : (
           <View style={styles.card}>
             {history.map((c, i) => (
-              <TouchableOpacity
-                key={c.id}
-                style={[styles.histRow, i === history.length - 1 && { borderBottomWidth: 0 }]}
-                onLongPress={() => undoContribution(c)}
-                onPress={() => undoContribution(c)}
-              >
+              <View key={c.id} style={[styles.histRow, i === history.length - 1 && { borderBottomWidth: 0 }]}>
                 <Text style={styles.histDate}>
                   {new Date(c.created_at.replace(' ', 'T') + 'Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </Text>
-                <Text style={styles.histAmt}>+{CURRENCY.format(c.amount)}</Text>
-              </TouchableOpacity>
+                <Text style={styles.histAmt}>{CURRENCY.format(c.amount)}</Text>
+                <TouchableOpacity
+                  style={styles.iconBtn}
+                  onPress={() => undoContribution(c)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove deposit of ${CURRENCY.format(c.amount)}`}
+                >
+                  <Icon name="trash" color={COLORS.textSecondary} size={20} />
+                </TouchableOpacity>
+              </View>
             ))}
-            <Text style={styles.hint}>Tap a deposit to remove it</Text>
           </View>
         )}
 
-        <TouchableOpacity style={styles.deleteBtn} onPress={deleteGoal}>
-          <Text style={styles.deleteText}>🗑 Delete goal</Text>
-        </TouchableOpacity>
+        <Button label="Delete goal" kind="danger" onPress={deleteGoal} />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.screenHorizontal, paddingTop: SPACING.screenTop, paddingBottom: SPACING.md },
-  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  iconText: { color: COLORS.textPrimary, fontSize: 20 },
-  title: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h3, color: COLORS.textPrimary },
+  iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   scroll: { paddingHorizontal: SPACING.screenHorizontal, paddingBottom: SPACING.huge },
   hero: { alignItems: 'center', marginVertical: SPACING.xl },
-  emojiBox: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
-  emoji: { fontSize: 34 },
-  name: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h2, color: COLORS.textPrimary, marginBottom: SPACING.xs },
-  saved: { fontFamily: FONTS.displayMedium, fontSize: 36 },
+  iconBox: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', marginBottom: SPACING.md },
+  name: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.h2, color: COLORS.textPrimary, marginBottom: SPACING.xs },
+  saved: { fontFamily: FONTS.bodyMedium, fontSize: 36 },
   of: { fontFamily: FONTS.body, fontSize: FONT_SIZE.body, color: COLORS.textSecondary, marginBottom: SPACING.md },
   track: { alignSelf: 'stretch', height: 10, borderRadius: RADIUS.pill, backgroundColor: COLORS.surfaceHover, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: RADIUS.pill },
   remaining: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.body, color: COLORS.textSecondary, marginTop: SPACING.sm },
   card: { backgroundColor: COLORS.surfaceElevated, borderRadius: RADIUS.card, padding: SPACING.md, borderWidth: 1, borderColor: COLORS.borderEmphasized, marginBottom: SPACING.lg },
-  label: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.label, color: COLORS.textTertiary, letterSpacing: 1, marginBottom: SPACING.sm },
+  label: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.label, color: COLORS.textTertiary, marginBottom: SPACING.sm },
   inputRow: { flexDirection: 'row', alignItems: 'center' },
-  prefix: { fontFamily: FONTS.displayMedium, fontSize: 28, color: COLORS.textSecondary, marginRight: SPACING.xs },
-  input: { flex: 1, fontFamily: FONTS.displayMedium, fontSize: 28, color: COLORS.textPrimary },
+  prefix: { fontFamily: FONTS.bodyMedium, fontSize: 28, color: COLORS.textSecondary, marginRight: SPACING.xs },
+  input: { flex: 1, fontFamily: FONTS.bodyMedium, fontSize: 28, color: COLORS.textPrimary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginVertical: SPACING.md },
   chip: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.pill, backgroundColor: COLORS.surfaceHover },
   chipText: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.caption, color: COLORS.textPrimary },
-  cta: { backgroundColor: COLORS.primary, borderRadius: RADIUS.pill, paddingVertical: SPACING.md, alignItems: 'center' },
-  ctaText: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.body, color: COLORS.background },
-  section: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h3, color: COLORS.textPrimary, marginBottom: SPACING.sm },
+  section: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.h3, color: COLORS.textPrimary, marginBottom: SPACING.sm },
   empty: { fontFamily: FONTS.body, color: COLORS.textSecondary, textAlign: 'center', marginVertical: SPACING.lg },
-  histRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: SPACING.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
-  histDate: { fontFamily: FONTS.body, color: COLORS.textSecondary },
-  histAmt: { fontFamily: FONTS.bodyMedium, color: COLORS.primary },
-  hint: { fontFamily: FONTS.body, fontSize: FONT_SIZE.caption, color: COLORS.textTertiary, textAlign: 'center', marginTop: SPACING.sm },
-  deleteBtn: { alignItems: 'center', paddingVertical: SPACING.md, marginTop: SPACING.md },
-  deleteText: { fontFamily: FONTS.bodyMedium, color: COLORS.danger },
+  histRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
+  histDate: { flex: 1, fontFamily: FONTS.body, color: COLORS.textSecondary },
+  histAmt: { fontFamily: FONTS.bodyMedium, color: COLORS.textPrimary },
 });

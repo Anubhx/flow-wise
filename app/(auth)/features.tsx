@@ -1,16 +1,19 @@
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 export default function FeaturesScreen() {
   const router = useRouter();
 
   return (
-    <View style={styles.container}>
-      <View style={styles.content}>
-        {/* Airplane icon box */}
+    <Screen>
+      <ScrollView contentContainerStyle={styles.content}>
+        {/* Icon box */}
         <View style={styles.iconBox}>
-          <Text style={styles.iconEmoji}>✈️</Text>
+          <Icon name="target" color={COLORS.primary} size={36} />
         </View>
 
         {/* Headline */}
@@ -28,7 +31,7 @@ export default function FeaturesScreen() {
           <View style={styles.goalCardActive}>
             <View style={styles.goalCardRow}>
               <View style={styles.goalIconBoxActive}>
-                <Text style={styles.goalIconEmoji}>🏖️</Text>
+                <Icon name="trip" color={COLORS.primary} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.goalNameActive}>Goa Trip</Text>
@@ -50,58 +53,44 @@ export default function FeaturesScreen() {
           <View style={styles.goalCard}>
             <View style={styles.goalCardRow}>
               <View style={styles.goalIconBox}>
-                <Text style={styles.goalIconEmoji}>💻</Text>
+                <Icon name="laptop" color={COLORS.info} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.goalName}>MacBook Pro</Text>
                 <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: '17%', backgroundColor: '#5E8BFF' }]} />
+                  <View style={[styles.progressFill, { width: '17%', backgroundColor: COLORS.info }]} />
                 </View>
               </View>
               <Text style={styles.goalPercent}>17%</Text>
             </View>
           </View>
         </View>
-      </View>
+      </ScrollView>
 
       {/* Bottom */}
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={() => router.push('/(auth)/sign-up')}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.primaryButtonText}>Next</Text>
-        </TouchableOpacity>
+        <Button label="Next" onPress={() => router.push('/(auth)/sign-up')} />
       </View>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0D0F14',
-    justifyContent: 'space-between',
-  },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop + 16,
+    paddingTop: SPACING.md,
   },
   iconBox: {
     width: 72,
     height: 72,
     borderRadius: 20,
-    backgroundColor: '#1B2E3C',
+    backgroundColor: COLORS.primaryBg,
     borderWidth: 1.5,
-    borderColor: 'rgba(42,255,214,0.22)',
+    borderColor: COLORS.primaryBorder,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 26,
-  },
-  iconEmoji: {
-    fontSize: 36,
   },
   title: {
     fontFamily: FONTS.displayBold,
@@ -116,7 +105,7 @@ const styles = StyleSheet.create({
   body: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.body,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
     lineHeight: 24,
     marginBottom: 32,
   },
@@ -125,11 +114,11 @@ const styles = StyleSheet.create({
   },
   // ACTIVE goal card (Goa Trip)
   goalCardActive: {
-    backgroundColor: '#1C2530',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADIUS.card,
     padding: 18,
     borderWidth: 1,
-    borderColor: 'rgba(42,255,214,0.18)',
+    borderColor: COLORS.primaryBorder,
   },
   goalCardRow: {
     flexDirection: 'row',
@@ -163,7 +152,7 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   goalAmountActive: {
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 28,
     color: COLORS.primary,
     marginBottom: 10,
@@ -176,7 +165,7 @@ const styles = StyleSheet.create({
   progressTrackActive: {
     flex: 1,
     height: 5,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: COLORS.surfaceHover,
     borderRadius: 100,
     overflow: 'hidden',
   },
@@ -187,26 +176,23 @@ const styles = StyleSheet.create({
   goalOfText: {
     fontFamily: FONTS.body,
     fontSize: 12,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   // Regular goal card (MacBook Pro)
   goalCard: {
-    backgroundColor: '#181B26',
+    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#2A2F40',
+    borderColor: COLORS.borderEmphasized,
   },
   goalIconBox: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#252A3A',
+    backgroundColor: COLORS.surfaceHover,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  goalIconEmoji: {
-    fontSize: 22,
   },
   goalName: {
     fontFamily: FONTS.bodyMedium,
@@ -216,29 +202,18 @@ const styles = StyleSheet.create({
   },
   progressTrack: {
     height: 5,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: COLORS.surfaceHover,
     borderRadius: 100,
     overflow: 'hidden',
   },
   goalPercent: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.body,
-    color: '#5E8BFF',
+    color: COLORS.info,
   },
   footer: {
+    paddingTop: SPACING.sm,
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: 40,
-  },
-  primaryButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 17,
-    borderRadius: 100,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 17,
-    color: '#0D0F14',
-    letterSpacing: 0.2,
   },
 });

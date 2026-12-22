@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
 import { useSignUp } from '@clerk/clerk-expo';
 import { useRouter, Link } from 'expo-router';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 export default function SignUpScreen() {
@@ -27,7 +30,7 @@ export default function SignUpScreen() {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
       router.push('/(auth)/verify');
     } catch (err: any) {
-      console.error('Sign-up error', err);
+      console.warn('Sign-up failed', err?.errors?.[0]?.code);
       setError(err.errors?.[0]?.message || 'Unable to create account');
     } finally {
       setLoading(false);
@@ -35,29 +38,27 @@ export default function SignUpScreen() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={styles.container}
-    >
+    <Screen avoidKeyboard>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>←</Text>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+            <Icon name="back" color={COLORS.textPrimary} size={22} />
           </TouchableOpacity>
           <Text style={styles.logo}>FlowWise</Text>
         </View>
 
         <View style={styles.form}>
-          <Text style={styles.title}>Create Account</Text>
+          <Text style={styles.title} accessibilityRole="header">Create account</Text>
           <Text style={styles.subtitle}>Join FlowWise to start your financial journey.</Text>
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {error ? <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text> : null}
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Email address</Text>
             <TextInput
               autoCapitalize="none"
               value={emailAddress}
+              accessibilityLabel="Email address"
               placeholder="name@email.com"
               placeholderTextColor={COLORS.textSecondary}
               onChangeText={setEmailAddress}
@@ -70,6 +71,7 @@ export default function SignUpScreen() {
             <Text style={styles.label}>Password</Text>
             <TextInput
               value={password}
+              accessibilityLabel="Password"
               placeholder="Min 8 characters"
               placeholderTextColor={COLORS.textSecondary}
               onChangeText={setPassword}
@@ -78,41 +80,27 @@ export default function SignUpScreen() {
             />
           </View>
 
-          <TouchableOpacity
-            style={[styles.signUpButton, loading && styles.buttonDisabled]}
-            onPress={onSignUpPress}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color={COLORS.background} />
-            ) : (
-              <Text style={styles.signUpButtonText}>Create Account</Text>
-            )}
-          </TouchableOpacity>
+          <Button label="Create account" busy={loading} onPress={onSignUpPress} />
         </View>
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>Already have an account? </Text>
           <Link href="/(auth)/sign-in" asChild>
-            <TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button">
               <Text style={styles.signInLink}>Sign in</Text>
             </TouchableOpacity>
           </Link>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0D0F14',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop + SPACING.lg,
+    paddingTop: SPACING.md + SPACING.lg,
     paddingBottom: SPACING.xl,
   },
   header: {
@@ -128,10 +116,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.md,
-  },
-  backButtonText: {
-    color: COLORS.textPrimary,
-    fontSize: 24,
   },
   logo: {
     fontFamily: FONTS.displayBold,
@@ -170,27 +154,12 @@ const styles = StyleSheet.create({
   input: {
     backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
+    borderColor: COLORS.borderControl,
     borderRadius: RADIUS.lg,
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.md,
     color: COLORS.textPrimary,
     fontFamily: FONTS.body,
-  },
-  signUpButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.xl,
-    alignItems: 'center',
-    marginTop: SPACING.md,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  signUpButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.background,
   },
   footer: {
     flexDirection: 'row',

@@ -85,7 +85,7 @@ export async function syncWeeklyInsight() {
     await Notifications.scheduleNotificationAsync({
       identifier: WEEKLY_ID,
       content: {
-        title: 'Your week in money 🧠',
+        title: 'Your week in money',
         body: 'Check in on your Money Mood score and this week\'s insights.',
       },
       trigger: {

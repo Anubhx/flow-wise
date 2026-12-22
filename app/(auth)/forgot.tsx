@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from 'react-native';
 import { useSignIn } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 export default function ForgotPasswordScreen() {
@@ -52,10 +55,10 @@ export default function ForgotPasswordScreen() {
   const canSubmit = onEmail ? email.trim().length > 0 : code.length >= 6 && password.length >= 8;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
+    <Screen avoidKeyboard>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity onPress={() => router.back()} style={styles.back}>
-          <Text style={styles.backIcon}>‹</Text>
+        <TouchableOpacity onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+          <Icon name="back" color={COLORS.textPrimary} size={22} />
         </TouchableOpacity>
 
         <Text style={styles.title}>{onEmail ? 'Forgot password?' : 'Reset password'}</Text>
@@ -71,6 +74,7 @@ export default function ForgotPasswordScreen() {
             <TextInput
               style={styles.input}
               value={email}
+              accessibilityLabel="Email address"
               onChangeText={setEmail}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -84,6 +88,7 @@ export default function ForgotPasswordScreen() {
             <TextInput
               style={styles.input}
               value={code}
+              accessibilityLabel="Six-digit verification code"
               onChangeText={setCode}
               keyboardType="number-pad"
               maxLength={6}
@@ -94,42 +99,37 @@ export default function ForgotPasswordScreen() {
             <TextInput
               style={styles.input}
               value={password}
+              accessibilityLabel="New password"
               onChangeText={setPassword}
               secureTextEntry
               placeholder="Min 8 characters"
               placeholderTextColor={COLORS.textSecondary}
             />
-            <TouchableOpacity onPress={sendCode} style={{ marginTop: SPACING.md }}>
+            <TouchableOpacity accessibilityRole="button" onPress={sendCode} style={{ marginTop: SPACING.md }}>
               <Text style={styles.link}>Resend code</Text>
             </TouchableOpacity>
           </>
         )}
 
-        <TouchableOpacity
-          style={[styles.button, (!canSubmit || loading) && { opacity: 0.5 }]}
-          disabled={!canSubmit || loading}
+        <Button
+          label={onEmail ? 'Send code' : 'Reset password'}
+          busy={loading}
+          disabled={!canSubmit}
           onPress={onEmail ? sendCode : resetPassword}
-        >
-          {loading ? <ActivityIndicator color={COLORS.background} /> : (
-            <Text style={styles.buttonText}>{onEmail ? 'Send code' : 'Reset password'}</Text>
-          )}
-        </TouchableOpacity>
+          style={{ marginTop: SPACING.xl }}
+        />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0D0F14' },
-  scroll: { flexGrow: 1, paddingHorizontal: SPACING.screenHorizontal, paddingTop: SPACING.screenTop + SPACING.md },
+  scroll: { flexGrow: 1, paddingHorizontal: SPACING.screenHorizontal, paddingTop: SPACING.md + SPACING.md },
   back: { width: 44, height: 44, justifyContent: 'center', marginBottom: SPACING.lg },
-  backIcon: { color: COLORS.textPrimary, fontSize: 32 },
   title: { fontFamily: FONTS.display, fontSize: FONT_SIZE.h1, color: COLORS.textPrimary, marginBottom: SPACING.xs },
   subtitle: { fontFamily: FONTS.body, fontSize: FONT_SIZE.body, color: COLORS.textSecondary, marginBottom: SPACING.xxl },
   error: { color: COLORS.danger, fontFamily: FONTS.bodyMedium, marginBottom: SPACING.md },
   label: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.bodySmall, color: COLORS.textPrimary, marginBottom: SPACING.xs },
-  input: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderEmphasized, borderRadius: RADIUS.lg, paddingVertical: SPACING.md, paddingHorizontal: SPACING.md, color: COLORS.textPrimary, fontFamily: FONTS.body },
+  input: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.borderControl, borderRadius: RADIUS.lg, paddingVertical: SPACING.md, paddingHorizontal: SPACING.md, color: COLORS.textPrimary, fontFamily: FONTS.body },
   link: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.bodySmall, color: COLORS.primary },
-  button: { backgroundColor: COLORS.primary, paddingVertical: SPACING.md, borderRadius: RADIUS.xl, alignItems: 'center', marginTop: SPACING.xl },
-  buttonText: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.body, color: COLORS.background },
 });

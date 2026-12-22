@@ -1,7 +1,12 @@
-import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, Alert } from 'react-native';
 import { useState, useEffect } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import Icon from '@/components/ui/Icon';
+import { GOAL_ICONS, goalIcon } from '@/utils/goalIcon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 const GOAL_COLORS = [
@@ -20,7 +25,7 @@ export default function AddGoalScreen() {
 
   const [name, setName] = useState('');
   const [amountStr, setAmountStr] = useState('');
-  const [icon, setIcon] = useState('🎯');
+  const [icon, setIcon] = useState<string>('target');
   const [selectedColor, setSelectedColor] = useState(GOAL_COLORS[0]);
 
   useEffect(() => {
@@ -29,7 +34,7 @@ export default function AddGoalScreen() {
       if (!g) return;
       setName(g.name);
       setAmountStr(String(g.target_amount / 100));
-      setIcon(g.icon || '🎯');
+      setIcon(goalIcon(g.icon));
       setSelectedColor(g.color || GOAL_COLORS[0]);
     });
   }, [id]);
@@ -57,38 +62,34 @@ export default function AddGoalScreen() {
       }
       router.back();
     } catch (e) {
-      console.error('Failed to add goal', e);
+      console.warn('Failed to save goal', e);
+      Alert.alert('Not saved', 'Your goal was not saved. Try again.');
     }
   };
 
   const isValid = name.trim().length > 0 && parseFloat(amountStr) > 0;
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backIcon}>✕</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>{isEdit ? 'Edit Goal' : 'New Goal'}</Text>
-        <View style={{width: 32}} />
-      </View>
+    <Screen avoidKeyboard modal>
+      <ScreenHeader title={isEdit ? 'Edit goal' : 'New goal'} leave="close" />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         
         <View style={styles.card}>
-          <Text style={styles.label}>Goal Name</Text>
+          <Text style={styles.label}>Goal name</Text>
           <TextInput
             style={styles.input}
             placeholder="e.g. Goa Trip"
             placeholderTextColor={COLORS.textTertiary}
             value={name}
+              accessibilityLabel="Goal name"
             onChangeText={setName}
             maxLength={30}
           />
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Target Amount</Text>
+          <Text style={styles.label}>Target amount</Text>
           <View style={styles.amountInputContainer}>
             <Text style={styles.currencyPrefix}>₹</Text>
             <TextInput
@@ -96,6 +97,7 @@ export default function AddGoalScreen() {
               placeholder="0"
               placeholderTextColor={COLORS.textTertiary}
               value={amountStr}
+              accessibilityLabel="Target amount in rupees"
               onChangeText={setAmountStr}
               keyboardType="number-pad"
               maxLength={10}
@@ -104,24 +106,35 @@ export default function AddGoalScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Icon Emoji</Text>
-          <TextInput
-            style={styles.input}
-            value={icon}
-            onChangeText={text => setIcon(text.slice(-2))} // limit to emoji length approximately
-          />
+          <Text style={styles.label}>Icon</Text>
+          <View style={styles.iconGrid}>
+            {GOAL_ICONS.map(i => (
+              <TouchableOpacity
+                key={i.id}
+                style={[styles.iconOption, icon === i.id && { borderColor: selectedColor }]}
+                onPress={() => setIcon(i.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: icon === i.id }}
+                accessibilityLabel={i.label}
+              >
+                <Icon name={i.id} color={icon === i.id ? selectedColor : COLORS.textSecondary} size={24} />
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Theme Color</Text>
+          <Text style={styles.label}>Colour</Text>
           <View style={styles.colorRow}>
             {GOAL_COLORS.map(c => (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button"
                 key={c}
                 style={[styles.colorBubble, { backgroundColor: c }, selectedColor === c && styles.colorBubbleActive]}
                 onPress={() => setSelectedColor(c)}
+                accessibilityState={{ selected: selectedColor === c }}
+                accessibilityLabel={`Colour ${GOAL_COLORS.indexOf(c) + 1} of ${GOAL_COLORS.length}`}
               >
-                {selectedColor === c && <Text style={styles.colorCheck}>✓</Text>}
+                {selectedColor === c && <Icon name="check" color={COLORS.background} />}
               </TouchableOpacity>
             ))}
           </View>
@@ -130,33 +143,22 @@ export default function AddGoalScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <TouchableOpacity 
-          style={[styles.saveButton, !isValid && styles.saveButtonDisabled]}
-          onPress={handleSave}
-          disabled={!isValid}
-        >
-          <Text style={styles.saveButtonText}>{isEdit ? 'Save Changes' : 'Create Goal'}</Text>
-        </TouchableOpacity>
+        <Button label={isEdit ? 'Save changes' : 'Create goal'} onPress={handleSave} disabled={!isValid} />
       </View>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
+    paddingTop: SPACING.md,
     paddingBottom: SPACING.md,
   },
   backButton: { padding: SPACING.xs },
-  backIcon: { color: COLORS.textPrimary, fontSize: 24 },
   title: {
     fontFamily: FONTS.displayMedium,
     fontSize: FONT_SIZE.h3,
@@ -184,7 +186,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.body,
     color: COLORS.textPrimary,
     borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
+    borderColor: COLORS.borderControl,
   },
   amountInputContainer: {
     flexDirection: 'row',
@@ -193,10 +195,10 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.borderEmphasized,
+    borderColor: COLORS.borderControl,
   },
   currencyPrefix: {
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 24,
     color: COLORS.textSecondary,
     marginRight: SPACING.sm,
@@ -204,9 +206,24 @@ const styles = StyleSheet.create({
   amountInput: {
     flex: 1,
     paddingVertical: SPACING.md,
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 24,
     color: COLORS.textPrimary,
+  },
+  iconGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.xs,
+  },
+  iconOption: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    backgroundColor: COLORS.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   colorRow: {
     flexDirection: 'row',
@@ -224,11 +241,6 @@ const styles = StyleSheet.create({
   colorBubbleActive: {
     borderColor: COLORS.textPrimary,
   },
-  colorCheck: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 18,
-  },
   footer: {
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: SPACING.huge,
@@ -236,18 +248,4 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
-  saveButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.xl,
-    alignItems: 'center',
-  },
-  saveButtonDisabled: {
-    backgroundColor: COLORS.surfaceHover,
-  },
-  saveButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.background,
-  }
 });

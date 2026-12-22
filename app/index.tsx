@@ -7,7 +7,7 @@ export default function Index() {
   const { hasCompletedOnboarding } = useAuthStore();
 
   if (!isLoaded) return null;
-  if (!isSignedIn) return <Redirect href="/(auth)/sign-in" />;
+  if (!isSignedIn) return <Redirect href="/(auth)" />;
   if (!hasCompletedOnboarding) return <Redirect href="/(auth)/profile" />;
   return <Redirect href="/(tabs)" />;
 }

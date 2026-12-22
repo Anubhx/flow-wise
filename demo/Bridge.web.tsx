@@ -33,7 +33,7 @@ if (typeof document !== 'undefined' && !document.getElementById('demo-noscroll')
 }
 
 const post = (msg: object) => {
-  try { window.parent?.postMessage({ source: 'flowwise-app', ...msg }, '*'); } catch {}
+  try { window.parent?.postMessage({ source: 'flowwise-app', ...msg }, window.location.origin); } catch {}
 };
 
 export default function DemoBridge() {
@@ -49,6 +49,7 @@ export default function DemoBridge() {
   // page → app
   useEffect(() => {
     const onMessage = async (e: MessageEvent) => {
+      if (e.origin !== window.location.origin) return;
       const m = e.data;
       if (!m || m.source !== 'flowwise-shell') return;
       const store = useAuthStore.getState();

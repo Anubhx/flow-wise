@@ -2,6 +2,9 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import ErrorState from '@/components/ui/ErrorState';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, MOOD, STRINGS, BUDGET, CATEGORIES } from '@/constants';
 import { calculateMoodScore, getMoodScoreRange, getWeekStart, getWeekDays } from '@/utils/mood';
 import { getGeminiNudges, type WeeklySummary } from '@/services/gemini';
@@ -16,6 +19,9 @@ export default function InsightsScreen() {
   const [daySpends, setDaySpends] = useState<Record<string, number>>({});
   const [nudges, setNudges] = useState<string[]>([]);
   const [nudgesLoading, setNudgesLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [checkInError, setCheckInError] = useState('');
   const [madeDeposit, setMadeDeposit] = useState(false);
   const [budgetPaise, setBudgetPaise] = useState(BUDGET.defaultMonthlyBudget);
 
@@ -24,6 +30,7 @@ export default function InsightsScreen() {
       let isMounted = true;
       async function load() {
         try {
+          setFailed(false);
           const weekStart = getWeekStart();
 
           // 1. Load this week's transactions to compute daily spends
@@ -107,19 +114,19 @@ export default function InsightsScreen() {
             setNudgesLoading(false);
           }
         } catch (e) {
-          console.error('Insights load error:', e);
-          if (isMounted) setNudgesLoading(false);
+          console.warn('Insights load error:', e);
+          if (isMounted) {
+            setNudgesLoading(false);
+            setFailed(true);
+          }
         }
       }
       load();
       return () => { isMounted = false; };
-    }, [])
+    }, [attempt])
   );
 
   const handleCheckIn = async (reportId: string) => {
-    setSelfReport(reportId);
-    setCheckInSubmitted(true);
-
     const weekStart = getWeekStart();
     const days = getWeekDays();
     const dailySpendArr = days.map(d => ({ date: d.date, totalPaise: daySpends[d.date] ?? 0 }));
@@ -129,17 +136,26 @@ export default function InsightsScreen() {
       madeGoalDeposit: madeDeposit,
       selfReport: reportId,
     });
-    setMoodScore(score);
-
-    await db.runAsync(
+    try {
+      await db.runAsync(
       `INSERT INTO mood_entries (week_start, score, self_report) VALUES (?, ?, ?)
        ON CONFLICT(week_start) DO UPDATE SET score = excluded.score, self_report = excluded.self_report`,
       [weekStart, score, reportId]
     );
+      setSelfReport(reportId);
+      setMoodScore(score);
+      setCheckInSubmitted(true);
+      setCheckInError('');
+    } catch (e) {
+      console.warn('Check-in failed', e);
+      setCheckInError("Your check-in wasn't saved. Try again.");
+    }
   };
 
   const scoreRange = moodScore !== null ? getMoodScoreRange(moodScore) : null;
   const weekDays = getWeekDays();
+  const daysSoFar = weekDays.filter(d => !d.isFuture);
+  const daysWithin = daysSoFar.filter(d => (daySpends[d.date] ?? 0) <= budgetPaise / 30).length;
 
   const getDayMood = (date: string) => {
     const spend = daySpends[date] ?? 0;
@@ -151,7 +167,6 @@ export default function InsightsScreen() {
     return 'rough';
   };
 
-  const MOOD_EMOJIS: Record<string, string> = { great: '😊', good: '🙂', okay: '😐', rough: '😬' };
   const MOOD_BG: Record<string, string> = {
     great: COLORS.mood.greatBg,
     good: COLORS.mood.goodBg,
@@ -160,12 +175,13 @@ export default function InsightsScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <Screen>
       <View style={styles.header}>
         <Text style={styles.title}>{STRINGS.insights.title}</Text>
         <Text style={styles.subtitle}>{STRINGS.insights.subtitle}</Text>
       </View>
 
+      {failed ? <ErrorState what="Your insights" onRetry={() => setAttempt(n => n + 1)} /> : (
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Money Mood Score Card */}
         <View style={styles.moodScoreCard}>
@@ -181,7 +197,7 @@ export default function InsightsScreen() {
               {scoreRange && <Text style={[styles.scoreLabel, { color: scoreRange.color }]}>{scoreRange.label}</Text>}
               <Text style={styles.scoreDesc}>
                 {moodScore !== null
-                  ? `You stayed within budget ${weekDays.filter(d => !d.isFuture && getDayMood(d.date) && getDayMood(d.date) !== 'rough').length} days this week.`
+                  ? `Within your daily budget on ${daysWithin} of ${daysSoFar.length} ${daysSoFar.length === 1 ? 'day' : 'days'} so far.`
                   : 'Start tracking to see your score.'}
               </Text>
             </View>
@@ -192,12 +208,17 @@ export default function InsightsScreen() {
             {weekDays.map(day => {
               const mood = getDayMood(day.date);
               return (
-                <View key={day.date} style={styles.dayItem}>
+                <View
+                  key={day.date}
+                  style={styles.dayItem}
+                  accessible
+                  accessibilityLabel={`${day.label}, ${mood ? `${mood} day` : day.isFuture ? 'not yet' : 'nothing spent'}`}
+                >
                   <View style={[
                     styles.dayDot,
                     { backgroundColor: mood ? MOOD_BG[mood] : COLORS.surfaceHover }
                   ]}>
-                    <Text style={styles.dayEmoji}>{mood ? MOOD_EMOJIS[mood] : day.isFuture ? '·' : '·'}</Text>
+                    {mood && <Icon name={mood} color={COLORS.mood[mood]} size={20} />}
                   </View>
                   <Text style={styles.dayLabel}>{day.label}</Text>
                 </View>
@@ -213,16 +234,17 @@ export default function InsightsScreen() {
             <Text style={styles.checkInQuestion}>{STRINGS.insights.checkInQuestion}</Text>
             <View style={styles.moodSelector}>
               {MOOD.selfReportOptions.map(m => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button"
                   key={m.id}
                   style={styles.moodBtn}
                   onPress={() => handleCheckIn(m.id)}
                 >
-                  <Text style={styles.moodEmoji}>{m.emoji}</Text>
+                  <Icon name={m.id} color={COLORS.mood[m.id as keyof typeof COLORS.mood]} size={36} />
                   <Text style={styles.moodLabel}>{m.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
+            {checkInError ? <Text style={styles.checkInError} accessibilityLiveRegion="polite">{checkInError}</Text> : null}
           </View>
         ) : (
           <View style={styles.checkInDoneCard}>
@@ -231,7 +253,7 @@ export default function InsightsScreen() {
         )}
 
         {/* Gemini Nudges */}
-        <Text style={styles.sectionTitle}>{STRINGS.insights.smartNudges}</Text>
+        {(nudgesLoading || nudges.length > 0) && <Text style={styles.sectionTitle}>{STRINGS.insights.smartNudges}</Text>}
         {nudgesLoading ? (
           <View style={styles.nudgeLoading}>
             <ActivityIndicator color={COLORS.primary} />
@@ -240,21 +262,21 @@ export default function InsightsScreen() {
         ) : (
           nudges.map((nudge, i) => (
             <View key={i} style={styles.nudgeCard}>
-              <Text style={styles.nudgeIcon}>✨</Text>
+              <View style={styles.nudgeIcon}><Icon name="insight" color={COLORS.primary} size={20} /></View>
               <Text style={styles.nudgeText}>{nudge}</Text>
             </View>
           ))
         )}
       </ScrollView>
-    </View>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
   header: {
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
+    paddingTop: SPACING.md,
     paddingBottom: SPACING.md,
   },
   title: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h2, color: COLORS.textPrimary },
@@ -272,8 +294,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.caption,
     color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
     marginBottom: SPACING.md,
   },
   scoreRow: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.xl },
@@ -286,10 +306,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: SPACING.lg,
   },
-  scoreNumber: { fontFamily: FONTS.displayBold, fontSize: FONT_SIZE.h1, lineHeight: 34 },
+  scoreNumber: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.h1, lineHeight: 34 },
   scoreOutOf: { fontFamily: FONTS.body, fontSize: FONT_SIZE.caption, color: COLORS.textSecondary },
   scoreInfo: { flex: 1 },
-  scoreLabel: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h3, marginBottom: SPACING.xs },
+  scoreLabel: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.h3, marginBottom: SPACING.xs },
   scoreDesc: { fontFamily: FONTS.body, fontSize: FONT_SIZE.bodySmall, color: COLORS.textSecondary, lineHeight: 20 },
   dayStrip: { flexDirection: 'row', justifyContent: 'space-between' },
   dayItem: { alignItems: 'center' },
@@ -301,7 +321,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.xxs,
   },
-  dayEmoji: { fontSize: 16 },
   dayLabel: { fontFamily: FONTS.body, fontSize: FONT_SIZE.label, color: COLORS.textSecondary },
   checkInCard: {
     backgroundColor: COLORS.surfaceElevated,
@@ -315,20 +334,18 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.caption,
     color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
     marginBottom: SPACING.xs,
   },
   checkInQuestion: {
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.h3,
     color: COLORS.textPrimary,
     marginBottom: SPACING.xl,
   },
   moodSelector: { flexDirection: 'row', justifyContent: 'space-between' },
-  moodBtn: { alignItems: 'center', padding: SPACING.xs },
-  moodEmoji: { fontSize: 36, marginBottom: SPACING.xxs },
+  moodBtn: { alignItems: 'center', padding: SPACING.xs, minWidth: 48, minHeight: 48 },
   moodLabel: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.caption, color: COLORS.textSecondary },
+  checkInError: { fontFamily: FONTS.body, fontSize: FONT_SIZE.bodySmall, color: COLORS.danger, marginTop: SPACING.sm },
   checkInDoneCard: {
     backgroundColor: COLORS.primaryBg,
     borderRadius: RADIUS.lg,
@@ -340,7 +357,7 @@ const styles = StyleSheet.create({
   },
   checkInDoneText: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.body, color: COLORS.primary },
   sectionTitle: {
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.h3,
     color: COLORS.textPrimary,
     marginBottom: SPACING.md,
@@ -357,7 +374,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderEmphasized,
     alignItems: 'flex-start',
   },
-  nudgeIcon: { fontSize: 18, marginRight: SPACING.sm, marginTop: 1 },
+  nudgeIcon: { marginRight: SPACING.sm, marginTop: 1 },
   nudgeText: {
     flex: 1,
     fontFamily: FONTS.body,

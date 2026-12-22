@@ -4,9 +4,10 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { useUser, useClerk } from '@clerk/clerk-expo';
 import * as ImagePicker from 'expo-image-picker';
 import { useSQLiteContext } from 'expo-sqlite';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { cancelAllNotifications } from '@/services/notifications';
-import { wipeAllData } from '@/db/migrations';
+import { confirmSignOut } from '@/services/signOut';
+import Icon from '@/components/ui/Icon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, APP } from '@/constants';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -17,7 +18,7 @@ export default function ProfileScreen() {
   const db = useSQLiteContext();
 
   const profile = useAuthStore(st => st.profile);
-  const [stats, setStats] = useState({ saved: 0, activeGoals: 0, mood: null as number | null });
+  const [stats, setStats] = useState<{ saved: number; activeGoals: number; mood: number | null } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -27,40 +28,11 @@ export default function ProfileScreen() {
         );
         const m = await db.getFirstAsync<{ score: number }>(`SELECT score FROM mood_entries ORDER BY week_start DESC LIMIT 1`);
         setStats({ saved: g?.saved ?? 0, activeGoals: g?.active ?? 0, mood: m?.score ?? null });
-      })().catch(console.error);
+      })().catch(e => console.warn('Profile stats failed', e));
     }, [db])
   );
 
-  const handleSignOut = () => {
-    Alert.alert(
-      "Sign Out",
-      "Signing out removes your expenses, budgets and goals from this device. Continue?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Sign Out", 
-          style: "destructive",
-          onPress: async () => {
-            try {
-              // All data is local to this device — wipe it so the next account
-              // never sees this user's money, budgets or goals.
-              await cancelAllNotifications();
-              await wipeAllData(db);
-              const keys = (await AsyncStorage.getAllKeys()).filter(k => k.startsWith('@flowwise/'));
-              await AsyncStorage.multiRemove(keys);
-              useAuthStore.getState().reset();
-              await signOut();
-            } catch (e) {
-              console.error('Sign out failed', e);
-              Alert.alert('Error', 'Could not sign out. Please try again.');
-              return;
-            }
-            router.replace('/(auth)/sign-in');
-          }
-        }
-      ]
-    );
-  };
+  const handleSignOut = () => confirmSignOut(db, signOut, () => router.replace('/(auth)/sign-in'));
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -89,19 +61,13 @@ export default function ProfileScreen() {
   const userName = profile?.name || user?.fullName || user?.firstName || 'User';
 
   return (
-    <View style={styles.container}>
-      <View style={styles.headerNav}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Profile" />
 
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         {/* Section A: Profile Header */}
         <View style={styles.profileInfo}>
-          <TouchableOpacity onPress={pickImage} style={styles.avatarContainer}>
+          <TouchableOpacity accessibilityRole="button" onPress={pickImage} accessibilityLabel="Change profile photo" style={styles.avatarContainer}>
             {user?.imageUrl ? (
               <Image source={{ uri: user.imageUrl }} style={styles.avatarLarge} />
             ) : (
@@ -110,7 +76,7 @@ export default function ProfileScreen() {
               </View>
             )}
             <View style={styles.editBadge}>
-              <Text style={styles.editIcon}>✏️</Text>
+              <Icon name="edit" color={COLORS.textPrimary} size={16} />
             </View>
           </TouchableOpacity>
           <Text style={styles.profileName}>{userName}</Text>
@@ -120,16 +86,16 @@ export default function ProfileScreen() {
         {/* Section B: Stats Row */}
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{CURRENCY.format(stats.saved, true)}</Text>
-            <Text style={styles.statLabel}>Total Saved</Text>
+            <Text style={styles.statValue}>{stats ? CURRENCY.format(stats.saved) : '—'}</Text>
+            <Text style={styles.statLabel}>Total saved</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{stats.activeGoals}</Text>
-            <Text style={styles.statLabel}>Active Goals</Text>
+            <Text style={styles.statValue}>{stats?.activeGoals ?? '—'}</Text>
+            <Text style={styles.statLabel}>Active goals</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statValue}>{stats.mood ?? '—'}</Text>
-            <Text style={styles.statLabel}>Mood Score</Text>
+            <Text style={styles.statValue}>{stats?.mood ?? '—'}</Text>
+            <Text style={styles.statLabel}>Mood score</Text>
           </View>
         </View>
 
@@ -137,73 +103,53 @@ export default function ProfileScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Account</Text>
           <View style={styles.cardGroup}>
-            <TouchableOpacity style={styles.row} onPress={() => router.push('/profile/personal')}>
-              <Text style={styles.rowLabel}>Personal Info</Text>
-              <Text style={styles.rowValue}>{userName} ›</Text>
+            <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={() => router.push('/profile/personal')}>
+              <Text style={styles.rowLabel}>Personal info</Text>
+              <RowEnd value={userName} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => router.push('/profile/budget-edit')}>
-              <Text style={styles.rowLabel}>Income & Budget</Text>
-              <Text style={styles.rowValue}>Edit ›</Text>
+            <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={() => router.push('/profile/budget-edit')}>
+              <Text style={styles.rowLabel}>Income and budget</Text>
+              <RowEnd value="Edit" />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => router.push('/profile/notifications')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={() => router.push('/profile/notifications')}>
               <Text style={styles.rowLabel}>Notifications</Text>
-              <Text style={styles.rowValue}>Manage ›</Text>
+              <RowEnd value="Manage" />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.row} onPress={() => router.push('/transaction/all')}>
-              <Text style={styles.rowLabel}>All Transactions</Text>
-              <Text style={styles.rowValue}>View ›</Text>
+            <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={() => router.push('/transaction/all')}>
+              <Text style={styles.rowLabel}>All transactions</Text>
+              <RowEnd value="View" />
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.row, { borderBottomWidth: 0 }]} onPress={() => router.push('/profile/settings')}>
-              <Text style={styles.rowLabel}>Settings & About</Text>
-              <Text style={styles.rowValue}>›</Text>
+            <TouchableOpacity accessibilityRole="button" style={[styles.row, { borderBottomWidth: 0 }]} onPress={() => router.push('/profile/settings')}>
+              <Text style={styles.rowLabel}>Settings and about</Text>
+              <RowEnd />
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Section E: Sign Out */}
-        <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut}>
-          <Text style={styles.signOutText}>Sign Out</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.signOutBtn} onPress={handleSignOut}>
+          <Text style={styles.signOutText}>Sign out</Text>
         </TouchableOpacity>
 
         {/* Section F: Version */}
         <Text style={styles.versionText}>
-          {APP.name} v{APP.version} • Made with ♥ in Bengaluru
+          {APP.name} v{APP.version} • Made in Bengaluru
         </Text>
       </ScrollView>
+    </Screen>
+  );
+}
+
+function RowEnd({ value }: { value?: string }) {
+  return (
+    <View style={styles.rowEnd}>
+      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+      <Icon name="chevron" color={COLORS.textSecondary} size={16} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  headerNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  headerTitle: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backIcon: {
-    color: COLORS.textPrimary,
-    fontSize: 20,
-  },
   scrollContainer: {
     paddingBottom: SPACING.huge,
   },
@@ -245,11 +191,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.background,
   },
-  editIcon: {
-    fontSize: 14,
-  },
   profileName: {
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.h2,
     color: COLORS.textPrimary,
     marginBottom: 4,
@@ -259,20 +202,6 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.bodySmall,
     color: COLORS.textSecondary,
     marginBottom: SPACING.md,
-  },
-  proBadge: {
-    backgroundColor: 'rgba(255, 191, 0, 0.1)',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 191, 0, 0.2)',
-  },
-  proText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 10,
-    color: '#FFBF00',
-    letterSpacing: 1,
   },
   statsRow: {
     flexDirection: 'row',
@@ -290,14 +219,14 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderEmphasized,
   },
   statValue: {
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.h3,
     color: COLORS.textPrimary,
     marginBottom: 2,
   },
   statLabel: {
     fontFamily: FONTS.body,
-    fontSize: 10,
+    fontSize: 12,
     color: COLORS.textSecondary,
   },
   section: {
@@ -305,12 +234,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xxl,
   },
   sectionTitle: {
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.bodySmall,
     color: COLORS.textSecondary,
     marginBottom: SPACING.md,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
   },
   cardGroup: {
     backgroundColor: COLORS.surfaceElevated,
@@ -332,6 +259,11 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.body,
     color: COLORS.textPrimary,
   },
+  rowEnd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xxs,
+  },
   rowValue: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.bodySmall,
@@ -339,23 +271,23 @@ const styles = StyleSheet.create({
   },
   signOutBtn: {
     marginHorizontal: SPACING.lg,
-    backgroundColor: 'rgba(255, 107, 107, 0.1)',
+    backgroundColor: COLORS.dangerBg,
     paddingVertical: SPACING.lg,
     borderRadius: RADIUS.xl,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 107, 107, 0.2)',
+    borderColor: COLORS.dangerBorder,
     marginTop: SPACING.xl,
   },
   signOutText: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.body,
-    color: '#FF6B6B',
+    color: COLORS.danger,
   },
   versionText: {
     textAlign: 'center',
     fontFamily: FONTS.body,
-    fontSize: 10,
+    fontSize: 12,
     color: COLORS.textTertiary,
     marginTop: SPACING.xxl,
   }

@@ -16,6 +16,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && WEB_SHIMS[moduleName]) {
     return { type: 'sourceFile', filePath: WEB_SHIMS[moduleName] };
   }
+  // Solar only exposes its one-file-per-icon paths through package exports, which are
+  // off for everything else (see below).
+  if (moduleName.startsWith('@solar-icons/')) {
+    return context.resolveRequest({ ...context, unstable_enablePackageExports: true }, moduleName, platform);
+  }
   return (upstream ?? context.resolveRequest)(context, moduleName, platform);
 };
 

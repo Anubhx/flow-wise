@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Tabs } from 'expo-router';
+import { View } from 'react-native';
+import { Tabs, useSegments } from 'expo-router';
 import { syncWeeklyInsight } from '@/services/notifications';
 import { FlowWiseTabBar } from '@/components/ui/FlowWiseTabBar';
 
@@ -12,7 +13,11 @@ export default function TabLayout() {
   // keep the weekly reminder scheduled for the current prefs on each launch
   useEffect(() => { syncWeeklyInsight(); }, []);
 
+  // On Android, TalkBack would otherwise reach the tabs behind an open sheet
+  const covered = (useSegments()[0] as string) !== '(tabs)';
+
   return (
+    <View style={{ flex: 1 }} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
     <Tabs
       tabBar={(props) => <FlowWiseTabBar {...props} />}
       screenOptions={{
@@ -20,9 +25,10 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="index"    options={{ title: 'Home'     }} />
+      <Tabs.Screen name="insights" options={{ title: 'Insights' }} />
       <Tabs.Screen name="spend"    options={{ title: 'Spend'    }} />
       <Tabs.Screen name="goals"    options={{ title: 'Goals'    }} />
-      <Tabs.Screen name="insights" options={{ title: 'Insights' }} />
     </Tabs>
+    </View>
   );
 }

@@ -1,25 +1,24 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
-import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import Icon from '@/components/ui/Icon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
+import ErrorState from '@/components/ui/ErrorState';
+import { useLoad } from '@/hooks/useLoad';
+import Button from '@/components/ui/Button';
+import type { Transaction } from '@/components/transactions/TransactionRow';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY, CATEGORIES } from '@/constants';
 
 export default function TransactionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const db = useSQLiteContext();
-  const [tx, setTx] = useState<any>(null);
-
-  useFocusEffect(
-    useCallback(() => {
-      async function loadTx() {
-        if (!id) return;
-        const result = await db.getFirstAsync(`SELECT * FROM transactions WHERE id = ?`, [parseInt(id)]);
-        setTx(result);
-      }
-      loadTx();
-    }, [id])
-  );
+  const { data: tx, failed, reload } = useLoad(async () => {
+    const row = await db.getFirstAsync<Transaction>(`SELECT * FROM transactions WHERE id = ?`, [Number(id)]);
+    if (!row) throw new Error(`No transaction ${id}`);
+    return row;
+  }, [db, id]);
 
   const handleDelete = () => {
     Alert.alert(
@@ -31,53 +30,44 @@ export default function TransactionDetailScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            await db.runAsync(`DELETE FROM transactions WHERE id = ?`, [parseInt(id)]);
-            router.back();
+            try {
+              await db.runAsync(`DELETE FROM transactions WHERE id = ?`, [Number(id)]);
+              router.back();
+            } catch (e) {
+              console.warn('Delete failed', e);
+              Alert.alert('Not deleted', 'Something went wrong. Try again.');
+            }
           },
         },
       ]
     );
   };
 
-  if (!tx) {
+  if (failed || !tx) {
     return (
-      <View style={styles.container}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.loadingBox}>
-          <Text style={styles.loadingText}>Loading…</Text>
-        </View>
-      </View>
+      <Screen>
+        <ScreenHeader title="Transaction" />
+        {failed && <ErrorState what="This transaction" onRetry={reload} />}
+      </Screen>
     );
   }
 
   const category = CATEGORIES.find(c => c.id === tx.category);
   const isExpense = tx.type === 'expense';
-  const amountColor = isExpense ? COLORS.danger : COLORS.primary;
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Transaction</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Transaction" />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Icon + Amount hero */}
         <View style={styles.hero}>
           <View style={[styles.iconBox, { backgroundColor: (category?.bgColor ?? COLORS.surfaceElevated) }]}>
-            <Text style={styles.iconText}>{category?.icon ?? '📝'}</Text>
+            <Icon name={tx.category} color={category?.color ?? COLORS.neutral} size={36} />
           </View>
-          <Text style={[styles.amount, { color: amountColor }]}>
-            {isExpense ? '-' : '+'}{CURRENCY.format(tx.amount)}
+          <Text style={styles.amount}>
+            {isExpense ? '' : '+'}{CURRENCY.format(tx.amount)}
           </Text>
-          <View style={styles.statusPill}>
-            <Text style={styles.statusText}>Completed</Text>
-          </View>
         </View>
 
         {/* Detail rows */}
@@ -99,37 +89,18 @@ export default function TransactionDetailScreen() {
 
       {/* Action row */}
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.deleteButton, { borderColor: COLORS.primary, marginBottom: SPACING.sm }]}
+        <Button
+          label="Edit"
+          kind="secondary"
           onPress={() => router.push({ pathname: '/expense/add', params: { id: String(id) } })}
-        >
-          <Text style={[styles.deleteText, { color: COLORS.primary }]}>✏️ Edit</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.deleteButton} onPress={handleDelete}>
-          <Text style={styles.deleteText}>🗑 Delete</Text>
-        </TouchableOpacity>
+        />
+        <Button label="Delete" kind="danger" onPress={handleDelete} />
       </View>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  backButton: { padding: SPACING.xs, width: 40 },
-  backIcon: { color: COLORS.textPrimary, fontSize: 22 },
-  title: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: FONT_SIZE.h3,
-    color: COLORS.textPrimary,
-  },
   scrollContent: {
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: SPACING.huge,
@@ -146,24 +117,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.lg,
   },
-  iconText: { fontSize: 36 },
   amount: {
-    fontFamily: FONTS.displayBold,
+    color: COLORS.textPrimary,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 40,
     marginBottom: SPACING.md,
-  },
-  statusPill: {
-    backgroundColor: COLORS.primaryBg,
-    borderRadius: RADIUS.pill,
-    paddingVertical: SPACING.xxs,
-    paddingHorizontal: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.primaryBorder,
-  },
-  statusText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.caption,
-    color: COLORS.primary,
   },
   detailCard: {
     backgroundColor: COLORS.surfaceElevated,
@@ -195,25 +153,11 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   footer: {
+    gap: SPACING.sm,
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: SPACING.huge,
     paddingTop: SPACING.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
   },
-  deleteButton: {
-    backgroundColor: COLORS.dangerBg,
-    borderRadius: RADIUS.xl,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
-  },
-  deleteText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.danger,
-  },
-  loadingBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { fontFamily: FONTS.body, color: COLORS.textSecondary },
 });

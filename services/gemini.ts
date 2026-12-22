@@ -153,11 +153,8 @@ export async function getGeminiNudges(summary: WeeklySummary): Promise<string[]>
   // ── 2. API key check ──────────────────────────────────────────
   const apiKey = process.env.EXPO_PUBLIC_GEMINI_KEY;
   if (!apiKey || apiKey.trim().length === 0) {
-    console.warn('[Gemini] No API key found in EXPO_PUBLIC_GEMINI_KEY');
-    return [
-      'Add your Gemini key to .env to unlock personalized AI insights.',
-      'Track 7 days of spending to get your first Money Mood Score.',
-    ];
+    if (__DEV__) console.warn('[Gemini] No API key found in EXPO_PUBLIC_GEMINI_KEY');
+    return []; // Insights leaves the section out
   }
 
   // ── 3. Build prompt ───────────────────────────────────────────
@@ -212,7 +209,7 @@ Respond ONLY with valid JSON in this exact format, no other text:
     // ── 5. HTTP error handling ────────────────────────────────
     if (!response.ok) {
       const errorBody = await response.text();
-      console.error(`[Gemini] HTTP ${response.status}:`, errorBody);
+      if (__DEV__) console.warn(`[Gemini] HTTP ${response.status}:`, errorBody);
 
       // 429 = quota exceeded — return fallback, do NOT cache
       if (response.status === 429) {
@@ -239,7 +236,7 @@ Respond ONLY with valid JSON in this exact format, no other text:
     const nudges = parseNudges(raw, API.gemini.maxNudges);
 
     if (!nudges || nudges.length === 0) {
-      console.warn('[Gemini] Could not parse nudges from:', raw);
+      if (__DEV__) console.warn('[Gemini] Could not parse nudges from:', raw);
       return FALLBACK_NUDGES;
     }
 

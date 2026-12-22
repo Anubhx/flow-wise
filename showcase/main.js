@@ -51,8 +51,8 @@
       ${s.tryIt ? `<div class="try"><b>Try it:</b> ${s.tryIt}</div>` : ''}
       <div class="file">${s.file}</div>
       <div class="nav">
-        <button id="prev" ${i === 0 ? 'disabled' : ''}>← Previous</button>
-        <button id="next" ${i === SCREENS.length - 1 ? 'disabled' : ''}>Next screen →</button>
+        <button id="prev" ${i === 0 ? 'disabled' : ''}><i class="ico" style="--i:url(/solar-arrow-left.svg)"></i>Previous</button>
+        <button id="next" ${i === SCREENS.length - 1 ? 'disabled' : ''}>Next screen<i class="ico" style="--i:url(/solar-arrow-right.svg)"></i></button>
       </div></div>`;
     document.getElementById('prev')?.addEventListener('click', () => go(SCREENS[i - 1]));
     document.getElementById('next')?.addEventListener('click', () => go(SCREENS[i + 1]));
@@ -61,7 +61,7 @@
   }
 
   /* ---- talk to the app ---- */
-  const send = m => frame.contentWindow.postMessage({ source: 'flowwise-shell', ...m }, '*');
+  const send = m => frame.contentWindow.postMessage({ source: 'flowwise-shell', ...m }, location.origin);
   function go(s) {
     render(s); currentKey = s.key;
     const msg = { type: 'goto', href: s.href };
@@ -73,6 +73,8 @@
 
   let toastT;
   window.addEventListener('message', e => {
+    // Only our own page in the phone may talk to this one
+    if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
     const m = e.data;
     if (!m || m.source !== 'flowwise-app') return;
     if (m.type === 'ready') {
@@ -80,12 +82,17 @@
       if (pending) { send(pending); pending = null; }
     }
     if (m.type === 'route') {
+      // Home has a light panel under the status bar
+      document.querySelector('.status').classList.toggle('on-light', m.key === '(tabs)');
       if (m.key === currentKey) return;
       currentKey = m.key;
       render(byKey(m.key));
     }
     if (m.type === 'notification') {
-      toast.innerHTML = `<b>🔔 ${m.title}</b>${m.body || ''}`;
+      // Holds text people typed (goal names), so it is set as text, never as HTML
+      toast.innerHTML = '<b><i class="ico" style="--i:url(/solar-bell.svg)"></i><span></span></b><span></span>';
+      const [title, body] = toast.querySelectorAll('span');
+      title.textContent = m.title; body.textContent = m.body || '';
       toast.classList.add('show');
       clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('show'), 4000);
     }

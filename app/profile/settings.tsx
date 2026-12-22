@@ -2,6 +2,9 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-nati
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '@/store/useAuthStore';
 import { BANKS } from '@/utils/banks';
+import Icon from '@/components/ui/Icon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, APP, ONBOARDING } from '@/constants';
 
 export default function SettingsScreen() {
@@ -10,17 +13,11 @@ export default function SettingsScreen() {
   const persona = ONBOARDING.personas.find(p => p.id === profile?.persona);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Settings</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Settings" />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        <Text style={styles.sectionLabel}>Account</Text>
         <View style={styles.card}>
           <InfoRow label="Full Name" value={profile?.name ?? '—'} />
           <InfoRow label="Email" value={profile?.email || '—'} />
@@ -28,20 +25,21 @@ export default function SettingsScreen() {
           <InfoRow label="Main bank" value={BANKS.find(b => b.id === profile?.bank)?.name ?? '—'} last />
         </View>
 
-        <Text style={styles.sectionLabel}>PREFERENCES</Text>
+        <Text style={styles.sectionLabel}>Preferences</Text>
         <View style={styles.card}>
           <InfoRow label="Currency" value="INR (₹)" />
           <InfoRow label="Theme" value="Dark (default)" last />
         </View>
 
-        <Text style={styles.sectionLabel}>ABOUT</Text>
+        <Text style={styles.sectionLabel}>About</Text>
         <View style={styles.card}>
           <InfoRow label="App Name" value={APP.name} />
           <InfoRow label="Version" value={APP.version} />
-          <InfoRow label="Support" value={APP.supportEmail} last />
+          <InfoRow label="Support" value={APP.supportEmail} />
+          <InfoRow label="Icons" value="Solar by 480 Design (CC BY 4.0)" last />
         </View>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 
@@ -55,18 +53,6 @@ function InfoRow({ label, value, last = false }: { label: string; value: string;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  backBtn: { padding: SPACING.xs, width: 40 },
-  backIcon: { color: COLORS.textPrimary, fontSize: 22 },
-  title: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h3, color: COLORS.textPrimary },
   scrollContent: {
     paddingHorizontal: SPACING.screenHorizontal,
     paddingTop: SPACING.xl,
@@ -76,7 +62,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.label,
     color: COLORS.textTertiary,
-    letterSpacing: 1.5,
     marginBottom: SPACING.sm,
     marginTop: SPACING.lg,
   },

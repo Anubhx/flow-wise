@@ -3,6 +3,9 @@ import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ensurePermission, syncWeeklyInsight } from '@/services/notifications';
+import Icon from '@/components/ui/Icon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, STORAGE_KEYS, NOTIFICATION } from '@/constants';
 
 export default function NotificationsScreen() {
@@ -27,17 +30,11 @@ export default function NotificationsScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Notifications</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen>
+      <ScreenHeader title="Notifications" />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.sectionLabel}>ALERTS</Text>
+        <Text style={styles.sectionLabel}>Alerts</Text>
         <View style={styles.card}>
           <ToggleRow
             label="Spending Alerts"
@@ -60,7 +57,7 @@ export default function NotificationsScreen() {
           />
         </View>
 
-        <Text style={styles.sectionLabel}>PREFERENCES</Text>
+        <Text style={styles.sectionLabel}>Preferences</Text>
         <View style={styles.card}>
           <ToggleRow
             label="Quiet Hours"
@@ -71,7 +68,7 @@ export default function NotificationsScreen() {
           />
         </View>
       </ScrollView>
-    </View>
+    </Screen>
   );
 }
 
@@ -99,18 +96,6 @@ function ToggleRow({ label, subtitle, value, onToggle, last = false }: {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
-    paddingBottom: SPACING.md,
-  },
-  backBtn: { padding: SPACING.xs, width: 40 },
-  backIcon: { color: COLORS.textPrimary, fontSize: 22 },
-  title: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h3, color: COLORS.textPrimary },
   scrollContent: {
     paddingHorizontal: SPACING.screenHorizontal,
     paddingTop: SPACING.xl,
@@ -120,7 +105,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.label,
     color: COLORS.textTertiary,
-    letterSpacing: 1.5,
     marginBottom: SPACING.sm,
     marginTop: SPACING.lg,
   },

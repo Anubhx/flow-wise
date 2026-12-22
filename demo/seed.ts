@@ -8,6 +8,9 @@ const at = (daysAgo: number, hour = 13) => {
   return d.toISOString();
 };
 
+/** ISO to the format SQLite's datetime('now') stores. */
+const sqlTime = (iso: string) => iso.slice(0, 19).replace('T', ' ');
+
 /** Realistic month for "Aarav", a first-jobber in Pune. Amounts in paise. */
 export async function seedIfEmpty(db: DemoDb) {
   const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM transactions');
@@ -61,9 +64,9 @@ export async function seedIfEmpty(db: DemoDb) {
     );
 
   const goals: [string, number, number, string, string][] = [
-    ['MacBook Air', 9000000, 3150000, '💻', '#5B9BFF'],
-    ['Goa trip', 2500000, 2100000, '🏖️', '#2AFFD6'],
-    ['Emergency fund', 12600000, 1260000, '🛟', '#FFB547'],
+    ['MacBook Air', 9000000, 3150000, 'laptop', '#5B9BFF'],
+    ['Goa trip', 2500000, 2100000, 'trip', '#2AFFD6'],
+    ['Emergency fund', 12600000, 1260000, 'safety', '#FFB547'],
   ];
   for (const [name, target, saved, icon, color] of goals) {
     const r = await db.runAsync(
@@ -71,10 +74,10 @@ export async function seedIfEmpty(db: DemoDb) {
       [name, target, saved, icon, color]
     );
     await db.runAsync(`INSERT INTO goal_contributions (goal_id, amount, created_at) VALUES (?, ?, ?)`, [
-      r.lastInsertRowId, Math.round(saved / 2), at(14),
+      r.lastInsertRowId, Math.round(saved / 2), sqlTime(at(14)),
     ]);
     await db.runAsync(`INSERT INTO goal_contributions (goal_id, amount, created_at) VALUES (?, ?, ?)`, [
-      r.lastInsertRowId, saved - Math.round(saved / 2), at(5),
+      r.lastInsertRowId, saved - Math.round(saved / 2), sqlTime(at(5)),
     ]);
   }
 }

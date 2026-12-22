@@ -5,61 +5,41 @@ import {
 import { useState, useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { setMonthlyIncome } from '@/db/queries';
-import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
+import { getMonthlyIncome, setMonthlyIncome } from '@/db/queries';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
+import { BUDGET, COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
+// Shares of take-home pay. What is left over is for savings.
+const SHARES = BUDGET.suggestedAllocation;
 const BUDGET_CATEGORIES = [
-  {
-    id: 'housing',
-    label: 'Housing',
-    icon: '🏠',
-    bgColor: '#2E1F06',
-    barColor: '#F5A623',
-    pct: 0.15,
-    pctLabel: '15%',
-  },
-  {
-    id: 'food',
-    label: 'Food & Dining',
-    icon: '🍴',
-    bgColor: '#0A1E3A',
-    barColor: '#5E8BFF',
-    pct: 0.075,
-    pctLabel: '7.5%',
-  },
-  {
-    id: 'transport',
-    label: 'Transport',
-    icon: '🧳',
-    bgColor: '#0D2420',
-    barColor: COLORS.primary,
-    pct: 0.05,
-    pctLabel: '5%',
-  },
-  {
-    id: 'leisure',
-    label: 'Leisure',
-    icon: '🛍️',
-    bgColor: '#2A0D10',
-    barColor: '#FF5C6A',
-    pct: 0.05,
-    pctLabel: '5%',
-  },
+  { id: 'housing', label: 'Housing', bgColor: COLORS.warningBg, barColor: COLORS.warning, pct: SHARES.housing },
+  { id: 'food', label: 'Food & Dining', bgColor: COLORS.infoBg, barColor: COLORS.info, pct: SHARES.food },
+  { id: 'transport', label: 'Transport', bgColor: COLORS.primaryBg, barColor: COLORS.primary, pct: SHARES.transport },
+  { id: 'leisure', label: 'Leisure', bgColor: COLORS.dangerBg, barColor: COLORS.danger, pct: SHARES.leisure },
+  { id: 'health', label: 'Health', bgColor: COLORS.dangerBg, barColor: COLORS.danger, pct: SHARES.health },
 ];
 
 export default function BudgetScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
-  const [incomeInput, setIncomeInput] = useState('40000');
+  const [incomeInput, setIncomeInput] = useState('');
+  const [error, setError] = useState('');
 
-  const income = parseInt(incomeInput.replace(/\D/g, '')) || 0;
+  // Someone resuming setup may already have an income saved
+  useEffect(() => {
+    getMonthlyIncome(db)
+      .then(paise => { if (paise > 0) setIncomeInput(v => v || String(paise / 100)); })
+      .catch(e => console.error('Failed to read income', e));
+  }, [db]);
+
+  const income = parseInt(incomeInput.replace(/\D/g, ''), 10) || 0;
 
   const budgets = income > 0
-    ? BUDGET_CATEGORIES.map(c => ({
-        ...c,
-        amount: Math.round(income * c.pct),
-      }))
+    ? BUDGET_CATEGORIES.map(c => ({ ...c, amount: Math.round(income * c.pct) }))
     : [];
+  const planned = budgets.reduce((sum, b) => sum + b.amount, 0);
 
   const handleSave = async () => {
     if (budgets.length > 0) {
@@ -75,6 +55,8 @@ export default function BudgetScreen() {
         });
       } catch (e) {
         console.error('Failed to save budget', e);
+        setError("Your budget wasn't saved. Try again.");
+        return;
       }
     }
     router.push('/(auth)/done');
@@ -84,18 +66,15 @@ export default function BudgetScreen() {
     `₹${n.toLocaleString('en-IN')}`;
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <Screen avoidKeyboard>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backIcon}>‹</Text>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+            <Icon name="back" color={COLORS.textPrimary} size={22} />
           </TouchableOpacity>
           <Text style={styles.stepLabel}>Step 3 of 3</Text>
-          <TouchableOpacity onPress={() => router.push('/(auth)/done')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(auth)/done')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Text style={styles.skipRight}>I'll set this later</Text>
           </TouchableOpacity>
         </View>
@@ -107,7 +86,7 @@ export default function BudgetScreen() {
         </Text>
 
         {/* Monthly income label */}
-        <Text style={styles.sectionLabel}>MONTHLY TAKE-HOME</Text>
+        <Text style={styles.sectionLabel}>Monthly take-home</Text>
 
         {/* Income input box */}
         <View style={styles.incomeBox}>
@@ -116,27 +95,26 @@ export default function BudgetScreen() {
             style={styles.incomeInput}
             keyboardType="number-pad"
             placeholder="0"
-            placeholderTextColor="#4A5068"
+            placeholderTextColor={COLORS.textTertiary}
             value={incomeInput}
-            onChangeText={setIncomeInput}
+            onChangeText={v => { setIncomeInput(v); setError(''); }}
+            accessibilityLabel="Monthly take-home pay in rupees"
             maxLength={8}
           />
-          <Text style={styles.editLabel}>Edit{'\n'}amount</Text>
         </View>
 
         {/* Suggested limits */}
         {budgets.length > 0 && (
           <>
             <View style={styles.suggestionsHeader}>
-              <Text style={styles.sectionLabel}>SUGGESTED LIMITS</Text>
-              <Text style={styles.editIcon}>✏️</Text>
+              <Text style={styles.sectionLabel}>Suggested limits</Text>
             </View>
 
             <View style={styles.categoriesList}>
               {budgets.map(b => (
                 <View key={b.id} style={styles.catRow}>
                   <View style={[styles.catIconBox, { backgroundColor: b.bgColor }]}>
-                    <Text style={styles.catIcon}>{b.icon}</Text>
+                    <Icon name={b.id} color={b.barColor} />
                   </View>
                   <View style={styles.catInfo}>
                     <Text style={styles.catName}>{b.label}</Text>
@@ -148,7 +126,7 @@ export default function BudgetScreen() {
                         ]}
                       />
                     </View>
-                    <Text style={styles.catPct}>{b.pctLabel}</Text>
+                    <Text style={styles.catPct}>{Math.round(b.pct * 100)}%</Text>
                   </View>
                   <Text style={[styles.catAmount, { color: b.barColor }]}>
                     {formatINR(b.amount)}
@@ -156,34 +134,27 @@ export default function BudgetScreen() {
                 </View>
               ))}
             </View>
+            <Text style={styles.leftover}>
+              {formatINR(planned)} planned, {formatINR(income - planned)} left for savings. You can change every limit later in Profile.
+            </Text>
           </>
         )}
       </ScrollView>
 
       {/* Footer CTA */}
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={[styles.continueButton, budgets.length === 0 && styles.continueButtonDisabled]}
-          onPress={handleSave}
-          disabled={budgets.length === 0}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.continueButtonText}>Looks good, let's go</Text>
-        </TouchableOpacity>
+        {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
+        <Button label="Looks good, let's go" onPress={handleSave} disabled={budgets.length === 0} />
       </View>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0D0F14',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
+    paddingTop: SPACING.md,
     paddingBottom: 24,
   },
   headerRow: {
@@ -196,25 +167,19 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#1C1F2A',
+    backgroundColor: COLORS.surfaceElevated,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  backIcon: {
-    fontSize: 28,
-    color: COLORS.textPrimary,
-    lineHeight: 32,
-    marginTop: -2,
   },
   stepLabel: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.bodySmall,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   skipRight: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.bodySmall,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   title: {
     fontFamily: FONTS.displayBold,
@@ -225,21 +190,20 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.body,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
     lineHeight: 22,
     marginBottom: 24,
   },
   sectionLabel: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: 11,
-    color: '#6B7280',
-    letterSpacing: 1,
+    fontSize: 12,
+    color: COLORS.textTertiary,
     marginBottom: 10,
   },
   incomeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#181B26',
+    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     borderWidth: 1.5,
     borderColor: COLORS.primary,
@@ -248,23 +212,16 @@ const styles = StyleSheet.create({
     marginBottom: 26,
   },
   currencySymbol: {
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 32,
     color: COLORS.primary,
     marginRight: 6,
   },
   incomeInput: {
     flex: 1,
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 32,
     color: COLORS.textPrimary,
-  },
-  editLabel: {
-    fontFamily: FONTS.body,
-    fontSize: 12,
-    color: '#9AA0B2',
-    textAlign: 'right',
-    lineHeight: 16,
   },
   suggestionsHeader: {
     flexDirection: 'row',
@@ -272,8 +229,18 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 14,
   },
-  editIcon: {
-    fontSize: 16,
+  leftover: {
+    fontFamily: FONTS.body,
+    fontSize: FONT_SIZE.body,
+    color: COLORS.textSecondary,
+    lineHeight: 22,
+    marginTop: SPACING.md,
+  },
+  error: {
+    fontFamily: FONTS.body,
+    fontSize: FONT_SIZE.body,
+    color: COLORS.danger,
+    marginBottom: SPACING.sm,
   },
   categoriesList: {
     gap: 10,
@@ -281,12 +248,12 @@ const styles = StyleSheet.create({
   catRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#181B26',
+    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.card,
     padding: 14,
     gap: 12,
     borderWidth: 1,
-    borderColor: '#232736',
+    borderColor: COLORS.borderEmphasized,
   },
   catIconBox: {
     width: 44,
@@ -294,9 +261,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  catIcon: {
-    fontSize: 22,
   },
   catInfo: {
     flex: 1,
@@ -309,7 +273,7 @@ const styles = StyleSheet.create({
   },
   progressTrack: {
     height: 4,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: COLORS.border,
     borderRadius: 100,
     overflow: 'hidden',
     marginBottom: 4,
@@ -320,8 +284,8 @@ const styles = StyleSheet.create({
   },
   catPct: {
     fontFamily: FONTS.body,
-    fontSize: 11,
-    color: '#9AA0B2',
+    fontSize: 12,
+    color: COLORS.textSecondary,
   },
   catAmount: {
     fontFamily: FONTS.bodyMedium,
@@ -331,20 +295,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: 40,
     paddingTop: 12,
-  },
-  continueButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 17,
-    borderRadius: 100,
-    alignItems: 'center',
-  },
-  continueButtonDisabled: {
-    backgroundColor: '#1E2330',
-  },
-  continueButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 17,
-    color: '#0D0F14',
-    letterSpacing: 0.2,
   },
 });

@@ -52,9 +52,8 @@ const PALETTE = {
 
   // Text
   text100: '#F0F2F7',    // Primary text (white)
-  text55: '#8B8FA8',     // Secondary text (muted)
-  text34: '#555A70',     // Tertiary text (hints)
-  text22: '#353848',     // Disabled text
+  text70: '#A9ADC1',     // Secondary text, 7.2:1 on surface02
+  text55: '#8B8FA8',     // Hints and inactive tabs, 5.0:1 on surface02
 
   // Borders
   border07: 'rgba(255,255,255,0.07)',   // Default border
@@ -81,14 +80,14 @@ export const COLORS = {
 
   // Text
   textPrimary: PALETTE.text100,
-  textSecondary: PALETTE.text55,
-  textTertiary: PALETTE.text34,
-  textDisabled: PALETTE.text22,
+  textSecondary: PALETTE.text70,
+  textTertiary: PALETTE.text55,
 
   // Borders
   border: PALETTE.border07,
   borderEmphasized: PALETTE.border12,
   borderStrong: PALETTE.border18,
+  borderControl: '#747991',       // Outline of inputs and buttons, 3:1 or better
 
   // Brand semantic
   primary: PALETTE.mint,          // Primary CTA, positive values, income
@@ -97,6 +96,12 @@ export const COLORS = {
   info: PALETTE.blue,             // Goals, insights, informational
   special: PALETTE.purple,        // Money Mood, premium features
   neutral: PALETTE.slate,         // Labels, disabled, neutral states
+
+  // Home and new work (see DESIGN.md, section 4)
+  scrim: 'rgba(0,0,0,0.6)',       // Behind sheets
+  onFill: PALETTE.surface00,      // Text and icons on a primary, warning or danger fill
+  onFillMuted: '#0B4A40',         // Placeholder on a primary fill
+  onFillLine: 'rgba(13,15,20,0.35)', // Divider on a fill
 
   // Tinted backgrounds (for badges, chips, cards)
   primaryBg: 'rgba(42,255,214,0.10)',
@@ -110,36 +115,40 @@ export const COLORS = {
   specialBg: 'rgba(167,139,255,0.10)',
   specialBorder: 'rgba(167,139,255,0.22)',
 
-  // Category-specific colors (used in transaction icons and charts)
+  // One colour per category, all 4.5:1 or better on raised surfaces
   category: {
-    housing: PALETTE.amber,
-    food: PALETTE.blue,
-    transport: PALETTE.coral,
-    leisure: PALETTE.purple,
-    health: PALETTE.coral,
-    learning: PALETTE.blue,
-    groceries: PALETTE.mint,
-    salary: PALETTE.mint,
-    fuel: PALETTE.amber,
-    bills: PALETTE.amber,
-    savings: PALETTE.mint,
-    other: PALETTE.slate,
+    housing: '#FFB547',
+    food: '#FF8A5B',
+    transport: '#5B9BFF',
+    leisure: '#A78BFF',
+    health: '#FF7EB6',
+    learning: '#4CC9F0',
+    groceries: '#4ADE80',
+    fuel: '#E8D44D',
+    bills: '#C4A484',
+    other: '#A9ADC1',
+    salary: '#2AFFD6',
+    savings: '#2AFFD6',
+    freelance: '#5B9BFF',
+    gift: '#FF7EB6',
   },
 
-  // Category tinted backgrounds
+  // The same, as a wash for selected cards and icon boxes
   categoryBg: {
-    housing: 'rgba(255,181,71,0.10)',
-    food: 'rgba(91,155,255,0.10)',
-    transport: 'rgba(255,107,107,0.10)',
-    leisure: 'rgba(167,139,255,0.10)',
-    health: 'rgba(255,107,107,0.10)',
-    learning: 'rgba(91,155,255,0.10)',
-    groceries: 'rgba(42,255,214,0.10)',
-    salary: 'rgba(42,255,214,0.10)',
-    fuel: 'rgba(255,181,71,0.10)',
-    bills: 'rgba(255,181,71,0.10)',
-    savings: 'rgba(42,255,214,0.10)',
-    other: 'rgba(139,143,168,0.10)',
+    housing: 'rgba(255,181,71,0.14)',
+    food: 'rgba(255,138,91,0.14)',
+    transport: 'rgba(91,155,255,0.14)',
+    leisure: 'rgba(167,139,255,0.14)',
+    health: 'rgba(255,126,182,0.14)',
+    learning: 'rgba(76,201,240,0.14)',
+    groceries: 'rgba(74,222,128,0.14)',
+    fuel: 'rgba(232,212,77,0.14)',
+    bills: 'rgba(196,164,132,0.14)',
+    other: 'rgba(169,173,193,0.14)',
+    salary: 'rgba(42,255,214,0.14)',
+    savings: 'rgba(42,255,214,0.14)',
+    freelance: 'rgba(91,155,255,0.14)',
+    gift: 'rgba(255,126,182,0.14)',
   },
 
   // Chart colors (used in donut and bar charts)
@@ -154,10 +163,10 @@ export const COLORS = {
 
   // Mood colours (for Money Mood day indicators)
   mood: {
-    great: PALETTE.mint,          // 😊 Great day
-    good: PALETTE.blue,           // 😊 Good day
-    okay: PALETTE.amber,          // 😐 Okay day
-    rough: PALETTE.coral,         // 😬 Rough day
+    great: PALETTE.mint,          // Great day
+    good: PALETTE.blue,           // Good day
+    okay: PALETTE.amber,          // Okay day
+    rough: PALETTE.coral,         // Rough day
     greatBg: 'rgba(42,255,214,0.15)',
     goodBg: 'rgba(91,155,255,0.15)',
     okayBg: 'rgba(255,181,71,0.15)',
@@ -183,7 +192,7 @@ export const COLORS = {
   // Navigation tab
   tabActive: PALETTE.mint,
   tabActiveBg: 'rgba(42,255,214,0.10)',
-  tabInactive: PALETTE.text34,
+  navBar: '#4A4C52',              // Tab bar pill (design/nav.svg)
   white: PALETTE.white,
 };
 
@@ -197,12 +206,12 @@ export const COLORS = {
  * Body: DM Sans — for all body text, labels, descriptions
  */
 export const FONTS = {
-  display: 'Syne_700Bold',          // Headlines, large numbers
-  displayBold: 'Syne_800ExtraBold', // Hero numbers, app name
+  // Titles and the wordmark only. Never amounts: Syne has no ₹ and uneven digits.
+  display: 'Syne_600SemiBold',
+  displayBold: 'Syne_600SemiBold',
   displayMedium: 'Syne_600SemiBold',// Sub-headings
   body: 'DMSans_400Regular',        // Body text, descriptions
   bodyMedium: 'DMSans_500Medium',   // Emphasized body, labels
-  mono: 'SpaceMono_400Regular',     // UPI refs, hex codes, monospace data
 };
 
 /**
@@ -214,11 +223,11 @@ export const FONT_SIZE = {
   h1: 28,        // Page titles, onboarding headlines
   h2: 22,        // Section titles, screen headings
   h3: 18,        // Sub-section headings, card titles
-  h4: 15,        // Card sub-headings, emphasized text
-  body: 14,      // Default body text
-  bodySmall: 13, // Secondary body, list items
-  caption: 11,   // Timestamps, meta info
-  label: 10,     // Section labels, badges, ALL CAPS tags
+  h4: 16,        // Card sub-headings, emphasized text
+  body: 16,      // Default body text
+  bodySmall: 14, // Secondary body, list items
+  caption: 12,   // Timestamps, meta info
+  label: 12,     // Section labels, badges
 };
 
 /**
@@ -237,6 +246,22 @@ export const LINE_HEIGHT = {
 };
 
 /**
+ * Type styles from DESIGN.md, section 3. Use these for new and rebuilt screens.
+ * Amounts are always DM Sans: Syne has no ₹ glyph and its digits are uneven.
+ */
+export const TYPE = {
+  amountHero: { fontFamily: FONTS.bodyMedium, fontSize: 88, lineHeight: 88 },
+  amountLarge: { fontFamily: FONTS.bodyMedium, fontSize: 32, lineHeight: 38 },
+  title: { fontFamily: FONTS.displayMedium, fontSize: 22, lineHeight: 28 },
+  heading: { fontFamily: FONTS.bodyMedium, fontSize: 18, lineHeight: 24 },
+  body: { fontFamily: FONTS.body, fontSize: 16, lineHeight: 24 },
+  bodyStrong: { fontFamily: FONTS.bodyMedium, fontSize: 16, lineHeight: 24 },
+  small: { fontFamily: FONTS.body, fontSize: 14, lineHeight: 20 },
+  smallStrong: { fontFamily: FONTS.bodyMedium, fontSize: 14, lineHeight: 20 },
+  micro: { fontFamily: FONTS.bodyMedium, fontSize: 12, lineHeight: 16 },
+};
+
+/**
  * Letter spacing — for labels and tags
  */
 export const LETTER_SPACING = {
@@ -244,7 +269,6 @@ export const LETTER_SPACING = {
   normal: 0,
   wide: 0.5,
   wider: 1.0,
-  widest: 1.5,  // Used for ALL CAPS labels
 };
 
 // ─────────────────────────────────────────────
@@ -269,7 +293,6 @@ export const SPACING = {
 
   // Semantic spacing aliases
   screenHorizontal: 20,  // Left/right padding for all screens
-  screenTop: 44,         // Top padding (below status bar)
   cardPadding: 18,       // Internal card padding
   rowGap: 10,            // Gap between list rows
   sectionGap: 24,        // Gap between major sections
@@ -344,6 +367,8 @@ export const ANIMATION = {
     screen: 320,      // Screen transition
     data: 600,        // Progress bar fill, chart draw
     ambient: 3000,    // Pulse animations, breathing
+    move: 280,        // Sheets and screens (DESIGN.md)
+    change: 200,      // Value swap, status colour change (DESIGN.md)
   },
 
   // Easing curves
@@ -363,20 +388,20 @@ export const ANIMATION = {
 // ─────────────────────────────────────────────
 
 export const CATEGORIES = [
-  { id: 'housing',    label: 'Housing',   icon: '🏠', color: COLORS.category.housing,   bgColor: COLORS.categoryBg.housing   },
-  { id: 'food',       label: 'Food',      icon: '🍱', color: COLORS.category.food,      bgColor: COLORS.categoryBg.food      },
-  { id: 'transport',  label: 'Transport', icon: '🚌', color: COLORS.category.transport,  bgColor: COLORS.categoryBg.transport  },
-  { id: 'leisure',    label: 'Leisure',   icon: '🎮', color: COLORS.category.leisure,   bgColor: COLORS.categoryBg.leisure   },
-  { id: 'health',     label: 'Health',    icon: '💊', color: COLORS.category.health,    bgColor: COLORS.categoryBg.health    },
-  { id: 'learning',   label: 'Learning',  icon: '📚', color: COLORS.category.learning,  bgColor: COLORS.categoryBg.learning  },
-  { id: 'groceries',  label: 'Groceries', icon: '🛒', color: COLORS.category.groceries, bgColor: COLORS.categoryBg.groceries },
-  { id: 'salary',     label: 'Salary',    icon: '💼', color: COLORS.category.salary,    bgColor: COLORS.categoryBg.salary    },
-  { id: 'fuel',       label: 'Fuel',      icon: '⛽', color: COLORS.category.fuel,      bgColor: COLORS.categoryBg.fuel      },
-  { id: 'bills',      label: 'Bills',     icon: '📄', color: COLORS.category.bills,     bgColor: COLORS.categoryBg.bills     },
-  { id: 'savings',    label: 'Savings',   icon: '🐷', color: COLORS.category.savings,   bgColor: COLORS.categoryBg.savings   },
-  { id: 'other',      label: 'Other',     icon: '📦', color: COLORS.category.other,     bgColor: COLORS.categoryBg.other     },
-  { id: 'freelance',  label: 'Freelance', icon: '🧑‍💻', color: COLORS.category.salary,    bgColor: COLORS.categoryBg.salary    },
-  { id: 'gift',       label: 'Gift',      icon: '🎁', color: COLORS.category.other,     bgColor: COLORS.categoryBg.other     },
+  { id: 'housing',    label: 'Housing',   color: COLORS.category.housing,   bgColor: COLORS.categoryBg.housing   },
+  { id: 'food',       label: 'Food',      color: COLORS.category.food,      bgColor: COLORS.categoryBg.food      },
+  { id: 'transport',  label: 'Transport', color: COLORS.category.transport,  bgColor: COLORS.categoryBg.transport  },
+  { id: 'leisure',    label: 'Leisure',   color: COLORS.category.leisure,   bgColor: COLORS.categoryBg.leisure   },
+  { id: 'health',     label: 'Health',    color: COLORS.category.health,    bgColor: COLORS.categoryBg.health    },
+  { id: 'learning',   label: 'Learning',  color: COLORS.category.learning,  bgColor: COLORS.categoryBg.learning  },
+  { id: 'groceries',  label: 'Groceries', color: COLORS.category.groceries, bgColor: COLORS.categoryBg.groceries },
+  { id: 'salary',     label: 'Salary',    color: COLORS.category.salary,    bgColor: COLORS.categoryBg.salary    },
+  { id: 'fuel',       label: 'Fuel',      color: COLORS.category.fuel,      bgColor: COLORS.categoryBg.fuel      },
+  { id: 'bills',      label: 'Bills',     color: COLORS.category.bills,     bgColor: COLORS.categoryBg.bills     },
+  { id: 'savings',    label: 'Savings',   color: COLORS.category.savings,   bgColor: COLORS.categoryBg.savings   },
+  { id: 'other',      label: 'Other',     color: COLORS.category.other,     bgColor: COLORS.categoryBg.other     },
+  { id: 'freelance',  label: 'Freelance', color: COLORS.category.freelance,    bgColor: COLORS.categoryBg.freelance    },
+  { id: 'gift',       label: 'Gift',      color: COLORS.category.gift,     bgColor: COLORS.categoryBg.gift     },
 ];
 
 // Income categories (shown in income flow)
@@ -438,18 +463,18 @@ export const MOOD = {
 
   // Self-report options
   selfReportOptions: [
-    { id: 'rough', label: 'Rough',  emoji: '😫', scoreModifier: -10 },
-    { id: 'okay',  label: 'Ok-ish', emoji: '😐', scoreModifier: 0   },
-    { id: 'good',  label: 'Good',   emoji: '😊', scoreModifier: 5   },
-    { id: 'great', label: 'Great',  emoji: '🥳', scoreModifier: 10  },
+    { id: 'rough', label: 'Rough', scoreModifier: -10 },
+    { id: 'okay',  label: 'Ok-ish', scoreModifier: 0   },
+    { id: 'good',  label: 'Good', scoreModifier: 5   },
+    { id: 'great', label: 'Great', scoreModifier: 10  },
   ],
 
   // Score ranges and labels
   scoreRanges: [
-    { min: 0,  max: 39, label: 'Needs attention', color: COLORS.danger   },
-    { min: 40, max: 59, label: 'Getting there',   color: COLORS.warning  },
-    { min: 60, max: 79, label: 'Doing well',      color: COLORS.info     },
-    { min: 80, max: 100,label: 'Excellent',        color: COLORS.primary  },
+    { min: 0,  max: 39, label: 'A tough week', color: COLORS.danger   },
+    { min: 40, max: 59, label: 'A mixed week',   color: COLORS.warning  },
+    { min: 60, max: 79, label: 'A good week',      color: COLORS.info     },
+    { min: 80, max: 100,label: 'A great week',        color: COLORS.primary  },
   ],
 
   // Spike day definition
@@ -471,12 +496,12 @@ export const ONBOARDING = {
     { id: 'budget',  label: 'Budget',  stepNumber: 3 },
   ],
   banks: [
-    { id: 'sbi',   name: 'SBI',   fullName: 'State Bank of India', emoji: '🏦' },
-    { id: 'hdfc',  name: 'HDFC',  fullName: 'HDFC Bank',           emoji: '🔵' },
-    { id: 'icici', name: 'ICICI', fullName: 'ICICI Bank',          emoji: '🟡' },
-    { id: 'axis',  name: 'Axis',  fullName: 'Axis Bank',           emoji: '🔴' },
-    { id: 'kotak', name: 'Kotak', fullName: 'Kotak Mahindra Bank', emoji: '🟠' },
-    { id: 'pnb',   name: 'PNB',   fullName: 'Punjab National Bank',emoji: '🟣' },
+    { id: 'sbi',   name: 'SBI',   fullName: 'State Bank of India' },
+    { id: 'hdfc',  name: 'HDFC',  fullName: 'HDFC Bank' },
+    { id: 'icici', name: 'ICICI', fullName: 'ICICI Bank' },
+    { id: 'axis',  name: 'Axis',  fullName: 'Axis Bank' },
+    { id: 'kotak', name: 'Kotak', fullName: 'Kotak Mahindra Bank' },
+    { id: 'pnb',   name: 'PNB',   fullName: 'Punjab National Bank' },
   ],
   personas: [
     { id: 'first_jobber', label: 'First jobber' },
@@ -595,13 +620,13 @@ export const STRINGS = {
     budgetSubtitle: 'Tell us your income and we\'ll suggest smart category limits.',
     doneTitle: 'You\'re all set,\n',  // + name appended
     doneSubtitle: 'FlowWise is ready to help you take control of your money.',
-    takeToDashboard: 'Take me to my dashboard →',
+    takeToDashboard: 'Take me to my dashboard',
   },
   home: {
     greeting: {
-      morning: 'Good morning 🌤',
-      afternoon: 'Good afternoon ☀️',
-      evening: 'Good evening 🌙',
+      morning: 'Good morning',
+      afternoon: 'Good afternoon',
+      evening: 'Good evening',
     },
     totalBalance: 'Total Balance',
     income: 'Income',
@@ -622,9 +647,6 @@ export const STRINGS = {
     noteOptional: 'Note (optional)',
     dateTime: 'Date & time',
     addButton: 'Add Expense',
-    successTitle: 'Expense Added!',
-    addAnother: 'Add Another',
-    backToHome: 'Back to Home',
   },
   goals: {
     title: 'Goals',
@@ -636,13 +658,13 @@ export const STRINGS = {
   insights: {
     title: 'Insights',
     subtitle: 'Your money story this week',
-    moodScore: 'Money Mood Score',
-    smartNudges: 'Smart Nudges',
-    weeklyCheckIn: 'Weekly Check-in',
+    moodScore: 'Money Mood score',
+    smartNudges: 'Suggestions',
+    weeklyCheckIn: 'Weekly check-in',
     checkInQuestion: 'How did money feel this week?',
     checkInSubtitle: 'Takes 30 seconds. Helps us personalize your insights.',
     checkInButton: 'Submit Check-in',
-    checkInDone: 'Saved! See you next week ✓',
+    checkInDone: 'Saved! See you next week',
   },
   errors: {
     amountRequired: 'Please enter an amount',

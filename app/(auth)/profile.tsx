@@ -1,12 +1,17 @@
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, ScrollView, Platform, Image, ActivityIndicator
+  KeyboardAvoidingView, ScrollView, Platform, Image
 } from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { useUser } from '@clerk/clerk-expo';
+import { useClerk, useUser } from '@clerk/clerk-expo';
+import { useSQLiteContext } from 'expo-sqlite';
+import { confirmSignOut } from '@/services/signOut';
 import { useAuthStore } from '@/store/useAuthStore';
 import * as ImagePicker from 'expo-image-picker';
+import Icon from '@/components/ui/Icon';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS } from '@/constants';
 
 const PERSONAS = [
@@ -18,16 +23,17 @@ const PERSONAS = [
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useUser();
-  const { setProfile } = useAuthStore();
+  const db = useSQLiteContext();
+  const { signOut } = useClerk();
+  const { profile, setProfile } = useAuthStore();
 
   // Pre-fill from Clerk user if available
-  const [name, setName] = useState(user?.fullName || '');
+  const [name, setName] = useState(profile?.name || user?.fullName || '');
   const [email, setEmail] = useState(user?.primaryEmailAddress?.emailAddress || '');
-  const [persona, setPersona] = useState<string>('first_jobber');
+  const [persona, setPersona] = useState<string>(profile?.persona ?? 'first_jobber');
   const [avatarUri, setAvatarUri] = useState<string | null>(
     user?.imageUrl || null
   );
-  const [uploading, setUploading] = useState(false);
 
   const handlePickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -42,25 +48,27 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleSignOut = () => confirmSignOut(db, signOut, () => router.replace('/(auth)'));
+
   const handleContinue = () => {
     if (!name.trim()) return;
-    setProfile({ name: name.trim(), email, persona: persona as any, avatarUri });
+    setProfile({ ...profile, name: name.trim(), email, persona: persona as any, avatarUri });
     router.push('/(auth)/bank');
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <Screen avoidKeyboard>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Header row */}
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backIcon}>‹</Text>
-          </TouchableOpacity>
           <Text style={styles.stepLabel}>Step 1 of 3</Text>
-          <View style={{ width: 44 }} />
+          <TouchableOpacity
+            onPress={handleSignOut}
+            style={styles.signOut}
+            accessibilityRole="button"
+          >
+            <Text style={styles.stepLabel}>Sign out</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Title */}
@@ -68,49 +76,52 @@ export default function ProfileScreen() {
         <Text style={styles.subtitle}>Personalize your experience</Text>
 
         {/* Avatar */}
-        <TouchableOpacity style={styles.avatarWrapper} onPress={handlePickImage} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.avatarWrapper} onPress={handlePickImage} activeOpacity={0.8}>
           {avatarUri ? (
             <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
           ) : (
             <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarEmoji}>🧑</Text>
+              <Icon name="person" color={COLORS.primary} size={40} />
             </View>
           )}
           <Text style={styles.avatarLabel}>Tap to add photo</Text>
         </TouchableOpacity>
 
         {/* Full Name */}
-        <Text style={styles.inputLabel}>FULL NAME</Text>
+        <Text style={styles.inputLabel}>Full name</Text>
         <TextInput
           style={[styles.input, styles.inputActive]}
-          placeholder="e.g. Anubhav Raj"
-          placeholderTextColor="#4A5068"
+          placeholder="Your name"
+          placeholderTextColor={COLORS.textTertiary}
           value={name}
+              accessibilityLabel="Full name"
           onChangeText={setName}
           autoCapitalize="words"
         />
 
         {/* Email */}
-        <Text style={styles.inputLabel}>EMAIL</Text>
+        <Text style={styles.inputLabel}>Email</Text>
         <TextInput
           style={styles.input}
-          placeholder="anubhav@gmail.com"
-          placeholderTextColor="#4A5068"
+          placeholder="name@email.com"
+          placeholderTextColor={COLORS.textTertiary}
           keyboardType="email-address"
           autoCapitalize="none"
           value={email}
+              accessibilityLabel="Email"
           onChangeText={setEmail}
           editable={!user?.primaryEmailAddress}
         />
 
         {/* Persona */}
-        <Text style={styles.inputLabel}>I AM A...</Text>
+        <Text style={styles.inputLabel}>I am a</Text>
         <View style={styles.personaRow}>
           {PERSONAS.map(p => (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               key={p.id}
               style={[styles.personaChip, persona === p.id && styles.personaChipActive]}
               onPress={() => setPersona(p.id)}
+              accessibilityState={{ selected: persona === p.id }}
               activeOpacity={0.75}
             >
               <Text style={[styles.personaText, persona === p.id && styles.personaTextActive]}>
@@ -121,33 +132,24 @@ export default function ProfileScreen() {
         </View>
 
         {/* Continue button */}
-        <TouchableOpacity
-          style={[styles.continueButton, !name.trim() && styles.continueButtonDisabled]}
-          onPress={handleContinue}
-          disabled={!name.trim() || uploading}
-          activeOpacity={0.85}
-        >
-          {uploading ? (
-            <ActivityIndicator color="#0D0F14" />
-          ) : (
-            <Text style={styles.continueButtonText}>Continue</Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.footer}>
+          <Button label="Continue" onPress={handleContinue} disabled={!name.trim()} />
+        </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0D0F14',
-  },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
+    paddingTop: SPACING.md,
     paddingBottom: 48,
+  },
+  footer: {
+    marginTop: 'auto',
+    paddingTop: SPACING.xl,
   },
   headerRow: {
     flexDirection: 'row',
@@ -155,24 +157,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 32,
   },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#1C1F2A',
+  signOut: {
+    minHeight: 44,
     justifyContent: 'center',
-    alignItems: 'center',
-  },
-  backIcon: {
-    fontSize: 28,
-    color: COLORS.textPrimary,
-    lineHeight: 32,
-    marginTop: -2,
   },
   stepLabel: {
     fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.bodySmall,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
   },
   title: {
     fontFamily: FONTS.displayBold,
@@ -183,7 +175,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontFamily: FONTS.body,
     fontSize: FONT_SIZE.body,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
     marginBottom: 30,
   },
   avatarWrapper: {
@@ -194,7 +186,7 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#1C2A26',
+    backgroundColor: COLORS.primaryBg,
     borderWidth: 2.5,
     borderColor: COLORS.primary,
     borderStyle: 'dashed',
@@ -210,9 +202,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primary,
     marginBottom: 10,
   },
-  avatarEmoji: {
-    fontSize: 38,
-  },
   avatarLabel: {
     fontFamily: FONTS.bodyMedium,
     fontSize: 14,
@@ -220,14 +209,13 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontFamily: FONTS.bodyMedium,
-    fontSize: 11,
-    color: '#6B7280',
-    letterSpacing: 1,
+    fontSize: 12,
+    color: COLORS.textTertiary,
     marginBottom: 8,
     marginTop: 18,
   },
   input: {
-    backgroundColor: '#1C1F2A',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADIUS.lg,
     paddingVertical: 15,
     paddingHorizontal: 18,
@@ -235,11 +223,11 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.body,
     color: COLORS.textPrimary,
     borderWidth: 1.5,
-    borderColor: '#2A2F40',
+    borderColor: COLORS.borderControl,
   },
   inputActive: {
     borderColor: COLORS.primary,
-    backgroundColor: 'rgba(42,255,214,0.06)',
+    backgroundColor: COLORS.primaryBg,
   },
   personaRow: {
     flexDirection: 'row',
@@ -250,38 +238,22 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: '#1C1F2A',
+    backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1.5,
-    borderColor: '#2A2F40',
+    borderColor: COLORS.borderEmphasized,
     alignItems: 'center',
   },
   personaChipActive: {
-    backgroundColor: 'rgba(42,255,214,0.10)',
+    backgroundColor: COLORS.primaryBg,
     borderColor: COLORS.primary,
   },
   personaText: {
     fontFamily: FONTS.bodyMedium,
     fontSize: 13,
-    color: '#9AA0B2',
+    color: COLORS.textSecondary,
     textAlign: 'center',
   },
   personaTextActive: {
     color: COLORS.primary,
-  },
-  continueButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 17,
-    borderRadius: 100,
-    alignItems: 'center',
-    marginTop: 32,
-  },
-  continueButtonDisabled: {
-    backgroundColor: '#1E2330',
-  },
-  continueButtonText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: 17,
-    color: '#0D0F14',
-    letterSpacing: 0.2,
   },
 });

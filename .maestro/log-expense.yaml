@@ -1,0 +1,20 @@
+# Logs an expense from Home and checks it arrived. Needs a build with someone signed
+# in and an income set. Run: maestro test .maestro/log-expense.yaml
+appId: com.flowwise.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible: { id: home.add-expense }
+    timeout: 15000
+- tapOn: { id: home.add-expense }
+- tapOn: { id: sheet.save }
+- assertVisible: "Enter an amount."
+- tapOn: { id: sheet.amount }
+- inputText: "250"
+- tapOn: { id: category.food }
+- takeScreenshot: log-expense-filled
+- tapOn: { id: sheet.save }
+- extendedWaitUntil:
+    visible: ".*₹250 spent"
+    timeout: 5000
+- takeScreenshot: log-expense-saved

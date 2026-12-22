@@ -1,33 +1,22 @@
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import Icon from '@/components/ui/Icon';
+import { goalIcon } from '@/utils/goalIcon';
+import Screen from '@/components/ui/Screen';
+import ErrorState from '@/components/ui/ErrorState';
+import { useLoad } from '@/hooks/useLoad';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, CURRENCY } from '@/constants';
 
 export default function GoalsScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
-  const [goals, setGoals] = useState<any[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      let isMounted = true;
-      async function loadData() {
-        try {
-          const fetchedGoals = await db.getAllAsync(`SELECT * FROM goals ORDER BY created_at DESC`);
-          if (isMounted) {
-            setGoals(fetchedGoals);
-            setLoaded(true);
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      }
-      loadData();
-      return () => { isMounted = false };
-    }, [])
+  const { data, failed, reload } = useLoad(
+    () => db.getAllAsync<any>(`SELECT * FROM goals ORDER BY created_at DESC`),
+    [db]
   );
+  const goals = data ?? [];
 
   const activeGoals = goals.filter(g => g.status !== 'completed');
   const completedGoals = goals.filter(g => g.status === 'completed');
@@ -40,7 +29,7 @@ export default function GoalsScreen() {
     const displayProgress = Math.min(Math.round(progress), 100);
 
     return (
-      <TouchableOpacity
+      <TouchableOpacity accessibilityRole="button"
         key={g.id}
         activeOpacity={0.8}
         onPress={() => router.push(`/goal/${g.id}`)}
@@ -48,17 +37,17 @@ export default function GoalsScreen() {
       >
         <View style={styles.goalHeader}>
           <View style={[styles.iconBox, { backgroundColor: g.color + '22' }]}>
-            <Text style={styles.iconText}>{g.icon}</Text>
+            <Icon name={goalIcon(g.icon)} color={g.color} size={24} />
           </View>
           <View style={styles.goalInfo}>
             <Text style={styles.goalName}>{g.name}</Text>
             <Text style={styles.goalAmount}>
-              {CURRENCY.format(g.saved_amount, true)} / {CURRENCY.format(g.target_amount, true)}
+              {CURRENCY.format(g.saved_amount)} / {CURRENCY.format(g.target_amount)}
             </Text>
           </View>
           {isCompleted ? (
             <View style={styles.celebrationBadge}>
-              <Text style={styles.celebrationIcon}>🎉</Text>
+              <Icon name="check" color={COLORS.primary} size={20} />
             </View>
           ) : (
             <Text style={[styles.percentText, { color: g.color }]}>{displayProgress}%</Text>
@@ -81,38 +70,39 @@ export default function GoalsScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <Screen>
       <View style={styles.header}>
-        <Text style={styles.title}>Your Goals</Text>
-        <TouchableOpacity style={styles.addButton} onPress={() => router.push('/goal/add')}>
-          <Text style={styles.addIcon}>+</Text>
+        <Text style={styles.title}>Your goals</Text>
+        <TouchableOpacity style={styles.addButton} onPress={() => router.push('/goal/add')} accessibilityRole="button" accessibilityLabel="Add goal">
+          <Icon name="plus" color={COLORS.textPrimary} />
         </TouchableOpacity>
       </View>
 
+      {failed ? <ErrorState what="Your goals" onRetry={reload} /> : (
       <ScrollView contentContainerStyle={styles.scrollContent}>
         
+        {goals.length > 0 && (
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Total Saved</Text>
+          <Text style={styles.summaryLabel}>Total saved</Text>
           <Text style={styles.summaryAmount}>{CURRENCY.format(totalSavedPaise)}</Text>
           <Text style={styles.summarySubtext}>across {activeGoals.length} active {activeGoals.length === 1 ? 'goal' : 'goals'}</Text>
         </View>
+        )}
 
         <View style={styles.goalsList}>
-          {!loaded ? null : goals.length === 0 ? (
+          {!data ? null : goals.length === 0 ? (
             <View style={styles.emptyState}>
-               <Text style={styles.emptyEmoji}>🎯</Text>
+               <View style={styles.emptyIcon}><Icon name="target" color={COLORS.textSecondary} size={48} /></View>
                <Text style={styles.emptyTitle}>No goals yet</Text>
-               <Text style={styles.emptySubtext}>Set a savings target to begin your journey.</Text>
-               <TouchableOpacity style={styles.emptyBtn} onPress={() => router.push('/goal/add')}>
-                 <Text style={styles.emptyBtnText}>Create Goal</Text>
-               </TouchableOpacity>
+               <Text style={styles.emptySubtext}>Set a target and add money as you save.</Text>
+               <Button label="Create goal" kind="secondary" onPress={() => router.push('/goal/add')} />
             </View>
           ) : (
             <>
               {activeGoals.map(renderGoalCard)}
               {completedGoals.length > 0 && (
                 <>
-                  <Text style={[styles.emptySubtext, { textAlign: 'left', marginTop: 16, marginBottom: 8 }]}>Completed 🎉</Text>
+                  <Text style={[styles.emptySubtext, { textAlign: 'left', marginTop: 16, marginBottom: 8 }]}>Completed</Text>
                   {completedGoals.map(renderGoalCard)}
                 </>
               )}
@@ -121,21 +111,18 @@ export default function GoalsScreen() {
         </View>
 
       </ScrollView>
-    </View>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: SPACING.screenHorizontal,
-    paddingTop: SPACING.screenTop,
+    paddingTop: SPACING.md,
     paddingBottom: SPACING.md,
   },
   title: {
@@ -153,24 +140,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderEmphasized,
   },
-  addIcon: {
-    fontFamily: FONTS.displayMedium,
-    fontSize: 24,
-    color: COLORS.textPrimary,
-    marginTop: -2,
-  },
   scrollContent: {
     paddingHorizontal: SPACING.screenHorizontal,
     paddingBottom: SPACING.huge,
   },
   summaryCard: {
-    backgroundColor: COLORS.primaryBg || 'rgba(42,255,214,0.1)',
+    backgroundColor: COLORS.primaryBg,
     borderRadius: RADIUS.xl,
     padding: SPACING.xl,
     marginBottom: SPACING.xxxl,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.primaryBorder || 'rgba(42,255,214,0.3)',
+    borderColor: COLORS.primaryBorder,
   },
   summaryLabel: {
     fontFamily: FONTS.bodyMedium,
@@ -179,7 +160,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xs,
   },
   summaryAmount: {
-    fontFamily: FONTS.displayBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 40,
     color: COLORS.primary,
     marginBottom: SPACING.xs,
@@ -216,9 +197,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: SPACING.md,
   },
-  iconText: {
-    fontSize: 24,
-  },
   goalInfo: {
     flex: 1,
   },
@@ -234,19 +212,16 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   percentText: {
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.h3,
   },
   celebrationBadge: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: COLORS.primaryBg || 'rgba(42,255,214,0.1)',
+    backgroundColor: COLORS.primaryBg,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  celebrationIcon: {
-    fontSize: 18,
   },
   progressTrack: {
     height: 8,
@@ -262,12 +237,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: SPACING.xxxl,
   },
-  emptyEmoji: {
-    fontSize: 48,
+  emptyIcon: {
     marginBottom: SPACING.md,
   },
   emptyTitle: {
-    fontFamily: FONTS.displayMedium,
+    fontFamily: FONTS.bodyMedium,
     fontSize: FONT_SIZE.h3,
     color: COLORS.textPrimary,
     marginBottom: SPACING.xs,
@@ -279,17 +253,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: SPACING.xl,
   },
-  emptyBtn: {
-    backgroundColor: COLORS.surfaceElevated,
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.xl,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-  },
-  emptyBtnText: {
-    fontFamily: FONTS.bodyMedium,
-    fontSize: FONT_SIZE.body,
-    color: COLORS.textPrimary,
-  }
 });

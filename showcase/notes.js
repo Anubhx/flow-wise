@@ -16,11 +16,10 @@ window.SCREENS = [
   {
     key: '(auth)', href: '/(auth)', flow: 'onboarding', n: '01', title: 'Welcome',
     file: 'app/(auth)/index.tsx',
-    what: 'The first thing a new user sees: the promise ("Money for real life") and a floating balance card that previews the product.',
+    what: "The first thing a new user sees: what the app answers, with an example of the answer.",
     points: [
-      'The hero card floats gently so the screen feels alive without any real data.',
-      'Two clear paths: Get Started for new users, I have an account for returning ones.',
-      'Dark base + mint accent is the whole brand; everything later reuses these tokens from constants.js.',
+      "The example uses the same panel as Home, and is labelled as an example.",
+      "Two clear paths: Get started for new users, I have an account for returning ones.",
     ],
     tryIt: 'Tap Get Started to follow the new-user journey.',
   },
@@ -52,7 +51,7 @@ window.SCREENS = [
     points: [
       'Real app: the code arrives by email; a wrong code shows an error and can be re-sent.',
       'Demo: any 6 digits are accepted.',
-      'On success the session is activated and the auth gate moves the user to onboarding.',
+      'On success the auth gate starts setup, and Home stays closed until setup is done.',
     ],
     tryIt: 'Enter any code, e.g. 123456.',
   },
@@ -61,11 +60,11 @@ window.SCREENS = [
     file: 'app/(auth)/sign-in.tsx',
     what: 'The returning-user entry: email + password, plus Google sign-in.',
     points: [
-      'The auth gate in app/_layout.tsx sends every signed-out user here.',
+      'People with an account reach this from Welcome.',
       'Forgot password? opens the reset flow (next screen).',
       'Returning users who finished onboarding go straight to Home; others resume onboarding.',
     ],
-    tryIt: 'Sign in with anything. You land on Home with demo data.',
+    tryIt: 'Sign in with anything. The first time, you go through setup before Home.',
   },
   {
     key: '(auth)/forgot', href: '/(auth)/forgot', flow: 'onboarding', n: '06', title: 'Forgot password',
@@ -103,19 +102,19 @@ window.SCREENS = [
     file: 'app/(auth)/budget.tsx',
     what: 'Enter monthly take-home pay and get suggested category limits.',
     points: [
-      'This number powers the whole app: Home\'s "Left this month", safe-to-spend today, and the Money Mood score.',
-      'Suggested limits are a starting point, editable any time from Profile → Income & Budget.',
-      'I\'ll set this later is allowed. Home then shows a "set up your month" card instead of wrong numbers.',
+      'This number powers the whole app: Home\'s daily amount and the Money Mood score.',
+      'Suggested limits are a starting point, editable any time from Profile, Income & Budget.',
+      'I\'ll set this later is allowed. Home then asks for it instead of showing wrong numbers.',
     ],
     tryIt: 'Type an income such as 42000 and continue.',
   },
   {
     key: '(auth)/done', href: '/(auth)/done', flow: 'onboarding', n: '10', title: 'You\'re all set',
     file: 'app/(auth)/done.tsx',
-    what: 'A short confirmation that marks onboarding complete and drops the user into the app.',
+    what: "A short end to setup that says what to do next.",
     points: [
-      'Sets hasCompletedOnboarding in the persisted store, so the next launch skips straight to Home.',
-      'No fake claims: the old "auto-sync from SBI" line was removed.',
+      "Finishing here is what opens the app; until then Home stays closed.",
+      "Three plain next steps instead of a celebration.",
     ],
     tryIt: 'Tap through to the dashboard.',
   },
@@ -124,23 +123,23 @@ window.SCREENS = [
   {
     key: '(tabs)', href: '/(tabs)', flow: 'core', n: '11', title: 'Home',
     file: 'app/(tabs)/index.tsx',
-    what: 'One glance answers "how am I doing this month?": money left, how much is safe to spend today, streak and recent activity.',
+    what: 'One number answers "is today okay?": what is left to spend today. Under it, tomorrow\'s amount, one limit to watch and the latest entries.',
     points: [
-      '"Left this month" = income − expenses, computed from real transactions.',
-      'The streak counts consecutive days you logged something, in local time, so it doesn\'t break at midnight UTC.',
-      'Edit budget → jumps to the budget editor; the bell opens notification settings; Money Mood and Set Goal are one tap away.',
+      'Left today = (month plan − spent before today) ÷ days left − spent today. The plan is the sum of category limits, or income if there are none.',
+      'When the day goes over, the panel changes colour and says by how much.',
+      'Profile income is a plan: once a salary is logged, it replaces that figure instead of being added to it.',
       'Amounts are stored in paise internally and formatted as ₹ (Indian grouping) for display.',
     ],
-    tryIt: 'Tap View all to see every transaction, or the + to log one.',
+    tryIt: 'Add an expense larger than the amount shown and watch the panel change.',
   },
   {
     key: '(tabs)/spend', href: '/(tabs)/spend', flow: 'core', n: '12', title: 'Spend',
     file: 'app/(tabs)/spend.tsx',
-    what: 'Where the money went: totals and category breakdown for the chosen period.',
+    what: "Where the money went: one total for the period, then every category, largest first.",
     points: [
-      'Week / Month / Quarter filter, with dates computed in local time.',
-      'Average per day uses days elapsed in the period, so mid-month numbers aren\'t misleading.',
-      'A donut and a category breakdown show where it went; Edit budget and All transactions are one tap away.',
+      "Week, Month and Quarter use dates in local time.",
+      "The daily average uses days elapsed, so mid-month numbers are not misleading.",
+      "Bars replaced a donut: many categories share a colour, so slices could not be told apart.",
     ],
     tryIt: 'Switch between Week, Month and Quarter and watch the numbers change.',
   },
@@ -169,30 +168,23 @@ window.SCREENS = [
   {
     key: 'expense/add', href: '/expense/add', flow: 'core', n: '15', title: 'Add expense / income',
     file: 'app/expense/add.tsx',
-    what: 'The most-used screen: amount first, then category, note and date.',
+    what: 'A bottom sheet over the screen you were on: amount, category, save.',
     points: [
-      'Expense | Income toggle in the same screen. Editing an existing transaction reuses it.',
-      'Warns when a category is near (75%) or over its monthly limit, and can send a notification.',
-      'Light haptics on key taps on real phones (not in the browser).',
+      'Labelled sections: amount, category, description, date and split.',
+      'Split saves only your share, and a limit warning shows before you save.',
+      'Saving closes the sheet and the figure on Home changes. There is no extra confirmation page.',
     ],
     tryIt: 'Enter an amount, pick Food, and save.',
   },
   {
-    key: 'expense/success', href: '/expense/success?type=expense', flow: 'core', n: '16', title: 'Saved',
-    file: 'app/expense/success.tsx',
-    what: 'A short confirmation with copy that matches what you logged (expense or income).',
-    points: ['Closes the loop quickly, then returns to where you were.'],
-    tryIt: 'Tap Done.',
-  },
-  {
-    key: 'transaction/all', href: '/transaction/all', flow: 'core', n: '17', title: 'All transactions',
+    key: 'transaction/all', href: '/transaction/all', flow: 'core', n: '16', title: 'All transactions',
     file: 'app/transaction/all.tsx',
     what: 'The full ledger, newest first, reachable from Home, Spend and Profile.',
     points: ['Empty state ("No transactions found") instead of a blank page.', 'Each row opens its detail.'],
     tryIt: 'Tap any row.',
   },
   {
-    key: 'transaction/[id]', href: '/transaction/3', flow: 'core', n: '18', title: 'Transaction detail',
+    key: 'transaction/[id]', href: '/transaction/3', flow: 'core', n: '17', title: 'Transaction detail',
     file: 'app/transaction/[id].tsx',
     what: 'One transaction: amount, category, note, date and payment mode, with Edit and Delete.',
     points: [
@@ -204,27 +196,27 @@ window.SCREENS = [
 
   /* ───────────── GOALS ───────────── */
   {
-    key: 'goal/add', href: '/goal/add', flow: 'goals', n: '19', title: 'New goal',
+    key: 'goal/add', href: '/goal/add', flow: 'goals', n: '18', title: 'New goal',
     file: 'app/goal/add.tsx',
-    what: 'Name, target, emoji and colour. Also used to edit an existing goal.',
+    what: 'Name, target, icon and colour. Also used to edit an existing goal.',
     points: ['Target is entered in rupees and stored in paise.', 'The colour you pick themes the goal across the app.'],
     tryIt: 'Create "New phone" for 60000.',
   },
   {
-    key: 'goal/[id]', href: '/goal/1', flow: 'goals', n: '20', title: 'Goal detail',
+    key: 'goal/[id]', href: '/goal/1', flow: 'goals', n: '19', title: 'Goal detail',
     file: 'app/goal/[id].tsx',
     what: 'Fund a goal for real: add money, see the deposit history, finish or delete it.',
     points: [
       'Quick amounts and a "Finish it" chip fill the exact remaining balance.',
       'Reaching the target completes the goal. Milestone notifications fire at 50%, 75% and 100%.',
-      'Tap a deposit to remove it if you made a mistake.',
+      'The bin beside a deposit removes it if you made a mistake.',
     ],
     tryIt: 'Add money to Goa trip and push it past 100%.',
   },
 
   /* ───────────── PROFILE ───────────── */
   {
-    key: 'profile', href: '/profile', flow: 'profile', n: '21', title: 'Profile',
+    key: 'profile', href: '/profile', flow: 'profile', n: '20', title: 'Profile',
     file: 'app/profile/index.tsx',
     what: 'Your stats (total saved, active goals, mood score) and the way into every setting.',
     points: [
@@ -234,14 +226,14 @@ window.SCREENS = [
     tryIt: 'Open Income & Budget.',
   },
   {
-    key: 'profile/personal', href: '/profile/personal', flow: 'profile', n: '22', title: 'Personal info',
+    key: 'profile/personal', href: '/profile/personal', flow: 'profile', n: '21', title: 'Personal info',
     file: 'app/profile/personal.tsx',
     what: 'Edit your name, persona and main bank.',
     points: ['Saved locally; the Clerk name is updated on a best-effort basis.'],
     tryIt: 'Change the name and save.',
   },
   {
-    key: 'profile/budget-edit', href: '/profile/budget-edit', flow: 'profile', n: '23', title: 'Income & budget',
+    key: 'profile/budget-edit', href: '/profile/budget-edit', flow: 'profile', n: '22', title: 'Income & budget',
     file: 'app/profile/budget-edit.tsx',
     what: 'Change monthly income and the limit for every expense category.',
     points: [
@@ -251,7 +243,7 @@ window.SCREENS = [
     tryIt: 'Lower Food to 2000 and save, then check Spend.',
   },
   {
-    key: 'profile/notifications', href: '/profile/notifications', flow: 'profile', n: '24', title: 'Notifications',
+    key: 'profile/notifications', href: '/profile/notifications', flow: 'profile', n: '23', title: 'Notifications',
     file: 'app/profile/notifications.tsx',
     what: 'Choose what FlowWise may nudge you about: spending alerts, goal milestones and a Sunday weekly insight.',
     points: [
@@ -261,7 +253,7 @@ window.SCREENS = [
     tryIt: 'Toggle Spending alerts, then add an expense that crosses a limit.',
   },
   {
-    key: 'profile/settings', href: '/profile/settings', flow: 'profile', n: '25', title: 'Settings',
+    key: 'profile/settings', href: '/profile/settings', flow: 'profile', n: '24', title: 'Settings',
     file: 'app/profile/settings.tsx',
     what: 'Account and preference details in one place, including your main bank.',
     points: ['Shows your account details and preferences: name, email, persona and main bank.'],

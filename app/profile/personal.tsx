@@ -4,6 +4,10 @@ import { useRouter } from 'expo-router';
 import { useUser } from '@clerk/clerk-expo';
 import { useAuthStore } from '@/store/useAuthStore';
 import { BANKS } from '@/utils/banks';
+import Icon from '@/components/ui/Icon';
+import ScreenHeader from '@/components/ui/ScreenHeader';
+import Screen from '@/components/ui/Screen';
+import Button from '@/components/ui/Button';
 import { COLORS, FONTS, FONT_SIZE, SPACING, RADIUS, ONBOARDING } from '@/constants';
 
 export default function PersonalInfoScreen() {
@@ -37,44 +41,39 @@ export default function PersonalInfoScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.title}>Personal Info</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen avoidKeyboard>
+      <ScreenHeader title="Personal info" />
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>FULL NAME</Text>
+        <Text style={styles.label}>Full name</Text>
         <TextInput
           style={styles.input}
           value={name}
+              accessibilityLabel="Full name"
           onChangeText={setName}
           placeholder="Your name"
           placeholderTextColor={COLORS.textTertiary}
           maxLength={40}
         />
 
-        <Text style={styles.label}>EMAIL</Text>
+        <Text style={styles.label}>Email</Text>
         <View style={[styles.input, { justifyContent: 'center' }]}>
           <Text style={styles.readonly}>{email}</Text>
         </View>
 
-        <Text style={styles.label}>I AM A…</Text>
+        <Text style={styles.label}>I am a</Text>
         <View style={styles.chips}>
           {ONBOARDING.personas.map(p => (
-            <TouchableOpacity key={p.id} onPress={() => setPersona(p.id)} style={[styles.chip, persona === p.id && styles.chipActive]}>
+            <TouchableOpacity accessibilityRole="button" key={p.id} onPress={() => setPersona(p.id)} accessibilityState={{ selected: persona === p.id }} style={[styles.chip, persona === p.id && styles.chipActive]}>
               <Text style={[styles.chipText, persona === p.id && styles.chipTextActive]}>{p.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        <Text style={styles.label}>MAIN BANK</Text>
+        <Text style={styles.label}>Main bank</Text>
         <View style={styles.chips}>
           {BANKS.map(b => (
-            <TouchableOpacity key={b.id} onPress={() => setBank(bank === b.id ? undefined : b.id)} style={[styles.chip, bank === b.id && styles.chipActive]}>
+            <TouchableOpacity accessibilityRole="button" key={b.id} onPress={() => setBank(bank === b.id ? undefined : b.id)} accessibilityState={{ selected: bank === b.id }} style={[styles.chip, bank === b.id && styles.chipActive]}>
               <Text style={[styles.chipText, bank === b.id && styles.chipTextActive]}>{b.name}</Text>
             </TouchableOpacity>
           ))}
@@ -82,23 +81,19 @@ export default function PersonalInfoScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <TouchableOpacity style={[styles.save, !valid && { opacity: 0.4 }]} disabled={!valid} onPress={save}>
-          <Text style={styles.saveText}>Save changes</Text>
-        </TouchableOpacity>
+        <Button label="Save changes" onPress={save} disabled={!valid} />
       </View>
-    </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.screenHorizontal, paddingTop: SPACING.screenTop, paddingBottom: SPACING.md },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACING.screenHorizontal, paddingTop: SPACING.md, paddingBottom: SPACING.md },
   backBtn: { width: 40, padding: SPACING.xs },
-  backIcon: { color: COLORS.textPrimary, fontSize: 22 },
   title: { fontFamily: FONTS.displayMedium, fontSize: FONT_SIZE.h3, color: COLORS.textPrimary },
   scroll: { paddingHorizontal: SPACING.screenHorizontal, paddingBottom: SPACING.huge },
-  label: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.label, color: COLORS.textTertiary, letterSpacing: 1.5, marginTop: SPACING.xl, marginBottom: SPACING.sm },
-  input: { backgroundColor: COLORS.surfaceElevated, borderRadius: RADIUS.card, borderWidth: 1, borderColor: COLORS.borderEmphasized, paddingHorizontal: SPACING.md, height: 52, fontFamily: FONTS.body, fontSize: FONT_SIZE.body, color: COLORS.textPrimary },
+  label: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.label, color: COLORS.textTertiary, marginTop: SPACING.xl, marginBottom: SPACING.sm },
+  input: { backgroundColor: COLORS.surfaceElevated, borderRadius: RADIUS.card, borderWidth: 1, borderColor: COLORS.borderControl, paddingHorizontal: SPACING.md, height: 52, fontFamily: FONTS.body, fontSize: FONT_SIZE.body, color: COLORS.textPrimary },
   readonly: { fontFamily: FONTS.body, fontSize: FONT_SIZE.body, color: COLORS.textSecondary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   chip: { paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm, borderRadius: RADIUS.pill, backgroundColor: COLORS.surfaceElevated, borderWidth: 1, borderColor: COLORS.border },
@@ -106,6 +101,4 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.body, color: COLORS.textSecondary },
   chipTextActive: { color: COLORS.primary },
   footer: { padding: SPACING.screenHorizontal, paddingBottom: SPACING.xl },
-  save: { backgroundColor: COLORS.primary, borderRadius: RADIUS.pill, paddingVertical: SPACING.md, alignItems: 'center' },
-  saveText: { fontFamily: FONTS.bodyMedium, fontSize: FONT_SIZE.body, color: COLORS.background },
 });
