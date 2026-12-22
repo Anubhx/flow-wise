@@ -1,197 +1,161 @@
 <div align="center">
-  <img src="./assets/icon.png" alt="FlowWise Logo" width="120" />
 
-  # FlowWise 💸
+<img src="./docs/media/flowwise-demo.gif" alt="FlowWise on an iPhone. Home says ₹588 is left to spend today. A ₹250 food expense is logged and the number drops to ₹338. A ₹6,000 expense then turns the screen coral: ₹5,662 over for today." width="100%" />
 
-  **Your Intelligent, Agent-Powered Financial Companion**
+<h1>FlowWise</h1>
 
-  <p align="center">
-    <a href="https://expo.dev/"><img src="https://img.shields.io/badge/Expo-000020?style=for-the-badge&logo=expo&logoColor=white" alt="Expo" /></a>
-    <a href="https://reactnative.dev/"><img src="https://img.shields.io/badge/React_Native-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React Native" /></a>
-    <a href="https://clerk.com/"><img src="https://img.shields.io/badge/Clerk-6C47FF?style=for-the-badge&logo=clerk&logoColor=white" alt="Clerk Auth" /></a>
-    <a href="https://deepmind.google/technologies/gemini/"><img src="https://img.shields.io/badge/Gemini-8E75B2?style=for-the-badge&logo=googlebard&logoColor=white" alt="Gemini AI" /></a>
-    <a href="https://www.behance.net/gallery/247562999/Flow-Wise-Case-Study"><img src="https://img.shields.io/badge/Behance-Case_Study-1769FF?style=for-the-badge&logo=behance&logoColor=white" alt="Behance Case Study" /></a>
-  </p>
+**One number a day: what you can still spend.**
 
-  <p align="center">
-    FlowWise is a modern personal finance application built with React Native and Expo. Experience seamless expense tracking, secure authentication, and AI-driven insights to master your financial flow.
-  </p>
+[Live walkthrough](https://flow-wise-bay.vercel.app) &nbsp;·&nbsp; [Case study](https://www.behance.net/gallery/247562999/Flow-Wise-Case-Study) &nbsp;·&nbsp; [Design rules](./DESIGN.md) &nbsp;·&nbsp; [Run it](#run-it)
+
 </div>
 
 <br />
 
-## 📸 Screenshots
+Most expense apps tell you where your money went. By then it's gone.
 
-| Dashboard | Transactions | Add Expense | Insights |
-| :---: | :---: | :---: | :---: |
-| <img src="screenshots/Home.png" alt="Dashboard" width="200"/> | <img src="screenshots/All tansactions.png" alt="Transactions" width="200"/> | <img src="screenshots/Add expense.png" alt="Add Expense" width="200"/> | <img src="screenshots/Insights.png" alt="Insights" width="200"/> |
-| **Spending** | **Goals** | **Profile** | **Onboarding** |
-| <img src="screenshots/Spending.png" alt="Spending" width="200"/> | <img src="screenshots/Goal.png" alt="Goals" width="200"/> | <img src="screenshots/Profile.png" alt="Profile" width="200"/> | <img src="screenshots/Ounboarding flow 2.png" alt="Onboarding" width="200"/> |
+FlowWise works the other way round. It takes your month, sets the rent aside, and tells you what's left for **today**. Buy lunch, log it, and the number moves. Go over, and it shows you what tomorrow becomes.
 
----
+It's an iOS and Android app built with React Native and Expo, designed for people in India who are paid monthly and pay by UPI all day.
 
-## ✨ Key Features
+## Screens
 
-- **🛍️ Expense & Transaction Tracking:** Log, categorize, and monitor your expenses seamlessly.
-- **🤖 AI-Powered Assistant:** Leverage Google's Gemini to analyze your spending and get smart financial advice.
-- **🔐 Secure Authentication:** Enterprise-grade security handling identity management via [Clerk](https://clerk.com).
-- **🗃️ Local First SQLite:** Fast and reliable persistent local database using Expo SQLite.
-- **🎨 Modern UI/UX:** Smooth animations powered by Reanimated, Bottom Sheets, and custom Google Fonts (`DM Sans`, `Syne`).
-- **📱 Cross-Platform:** Write once, run seamlessly on Android, iOS, and Web.
+| Today | Add expense | Over for today | Spending | Goals |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="./docs/media/home.png" alt="Home, with ₹588 left to spend today and the latest transactions" width="136" /> | <img src="./docs/media/add-expense.png" alt="Add expense sheet, with ₹250 entered and Food selected" width="136" /> | <img src="./docs/media/over.png" alt="Home in coral, saying ₹5,662 over for today" width="136" /> | <img src="./docs/media/spending.png" alt="Spending this month, broken down by category" width="136" /> | <img src="./docs/media/goals.png" alt="Three savings goals with progress bars" width="136" /> |
 
----
+## How the number works
 
-## 🛠️ Tech Stack
+These are the figures from the animation above, on 23 December with 9 days left in the month:
 
-- **Framework:** [Expo](https://expo.dev/) & [React Native](https://reactnative.dev/)
-- **Routing:** Expo Router (`app/` directory)
-- **State Management:** [Zustand](https://github.com/pmndrs/zustand)
-- **Authentication:** Clerk Expo (`@clerk/clerk-expo`)
-- **Database:** Expo SQLite
-- **AI Integration:** Google Gemini API
-- **Animations:** React Native Reanimated & React Native Gesture Handler
+| Step | Amount |
+| --- | ---: |
+| Month plan (your category limits, never more than your income) | ₹32,000 |
+| Rent, set aside from the 1st | − ₹12,000 |
+| Everyday spending before today | − ₹8,943 |
+| Left for the rest of the month | ₹11,057 |
+| Split over 9 days: **today's allowance** | ₹1,228 |
+| Spent today | − ₹640 |
+| **Left to spend today** | **₹588** |
 
----
+A few rules keep it honest:
 
-## 🚀 Getting Started
+- **Rent never distorts a day.** It's set aside from the 1st, whether you've paid it yet or not.
+- **Salary counts once.** Logging your real salary replaces the estimate in your profile. It isn't added on top.
+- **It rounds down.** The app never says you have more than you do.
+- **Overspending has a consequence you can see.** Home shows what tomorrow's allowance becomes.
 
-Follow these instructions to get a local copy up and running on your machine, whether you are on **macOS** or **Windows**.
+The maths is a set of small pure functions in [`utils/plan.ts`](./utils/plan.ts). The definitions are in [`DESIGN.md`](./DESIGN.md).
 
-### Prerequisites
+## What's in it
 
-Before you begin, ensure you have the following installed on your machine:
-- **Node.js**: (v18 or newer recommended). Download from [Node.js Official Site](https://nodejs.org/).
-- **npm** or **yarn** or **bun**: Node package managers.
-- **Git**: Version control system.
+- **Fast logging.** Amount, category, save. A note, an earlier date and a split are there if you need them.
+- **Splits.** Shared a bill? Pick how many people, and only your share is saved.
+- **Limit warnings.** You're told an expense will break a category limit before you save it, not after.
+- **Spending.** Week, month or quarter, broken down by category.
+- **Goals.** Set a target and add money as you go.
+- **Money Mood.** A weekly score out of 100, from your days within budget, spending spikes, goal deposits and a quick check-in.
+- **Weekly tips from Gemini.** Optional. Without an API key, the section stays hidden.
+- **Accessibility.** Screen reader labels, support for reduced motion, and colours checked for contrast.
 
-#### 🍏 For macOS Users (iOS & Android)
-- **Xcode:** Required for iOS simulation. Download from the Mac App Store.
-  - *Setup:* Open Xcode -> Settings -> Locations -> Ensure Command Line Tools are selected.
-  - Install the iOS Simulator inside Xcode.
-- **Android Studio:** Required for Android emulation. Download from the [Android Developer Site](https://developer.android.com/studio).
-  - *Setup:* Follow Android Studio prompts to install the Android SDK and create an Android Virtual Device (AVD).
+### What it doesn't do yet
 
-#### 🪟 For Windows Users (Android Only)
-- *Note:* You cannot run an iOS simulator natively on Windows. To test on iOS, you must use the Expo "Go" app on a physical iPhone.
-- **Android Studio:** Required for running the Android emulator. Download from the [Android Developer Site](https://developer.android.com/studio).
-  - Ensure you set up your `ANDROID_HOME` Environment Variable to point to your Android SDK.
-  - Create a Virtual Device in the Device Manager.
+- **No bank sync.** You enter transactions yourself. Onboarding asks for your bank, but nothing is connected.
+- **No backup.** Your records live on one device.
+- **Splits don't track who owes you.** They only work out your share.
 
-### 1️⃣ Installation
+## Your data
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/your-username/flowwise.git
-   cd flowwise
-   ```
+| What | Where it goes |
+| --- | --- |
+| Transactions, limits, goals, mood check-ins | A SQLite database on your phone |
+| Sign-in details | [Clerk](https://clerk.com), which handles accounts |
+| A weekly summary: total spent, share of budget, top category, days in budget, goal counts | Google Gemini, only if you add an API key |
 
-2. **Install dependencies**
-   ```bash
-   npm install
-   # or yarn install
-   ```
+Individual transactions and notes are never sent to Gemini.
 
-### 2️⃣ Environment Setup
+## Run it
 
-You need to set up environment variables for Authentication (Clerk) and AI (Gemini).
-
-1. Create a `.env` file at the root of your project:
-   ```bash
-   # On macOS/Linux
-   touch .env
-   
-   # On Windows (Command Prompt)
-   type nul > .env
-   ```
-
-2. Add the following keys to your `.env` (obtain your API keys from [Clerk](https://dashboard.clerk.com/) and [Google AI Studio](https://aistudio.google.com/app/apikey)):
-
-   ```env
-   # Clerk Authentication Keys
-   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-   CLERK_SECRET_KEY=your_clerk_secret_key
-
-   # Gemini AI Key
-   EXPO_PUBLIC_GEMINI_KEY=your_gemini_api_key
-   ```
-
-### 3️⃣ Running the App
-
-Once setup is complete, you can start the development server.
+You need **Node 20 or newer**, a free [Clerk](https://dashboard.clerk.com) account, and Xcode (for iOS) or Android Studio (for Android).
 
 ```bash
-# Start the Expo Metro Bundler
+git clone https://github.com/Anubhx/flow-wise.git
+cd flow-wise
+npm ci --legacy-peer-deps
+cp .env.example .env
+```
+
+Add your keys to `.env`:
+
+| Variable | Needed? | Where to get it |
+| --- | --- | --- |
+| `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` | Yes | [Clerk dashboard](https://dashboard.clerk.com) |
+| `EXPO_PUBLIC_GEMINI_KEY` | No | [Google AI Studio](https://aistudio.google.com/app/apikey) |
+
+> [!WARNING]
+> Anything starting with `EXPO_PUBLIC_` ends up inside the app, where anyone can read it. Never put a Clerk secret key here. Before a public release, move the Gemini key behind your own server.
+
+Then start it:
+
+```bash
 npx expo start
 ```
 
-From the terminal prompt, you can press:
-- `i` to open the iOS simulator (**macOS only**).
-- `a` to open the Android emulator (**macOS & Windows**).
-- `w` to open it in a web browser.
-- Or scan the QR code with the **Expo Go** app on your physical iOS/Android device!
+Press `i` for the iOS simulator or `a` for an Android emulator.
 
----
+### Try it without any keys
 
-## 📂 Folder Structure
-
-```text
-flowwise/
-├── app/               # Expo Router pages and layouts (Navigations)
-│   ├── (auth)/        # Authentication screens (Sign In, etc.)
-│   ├── expense/       # Expense management screens
-│   ├── transaction/   # Transaction detailed views
-│   └── index.tsx      # Main application entry point
-├── assets/            # Images, icons, and fonts
-├── components/        # Reusable UI React components
-├── constants.js       # App-wide constants (themes, configurations)
-├── db/                # SQLite database schemas and queries
-├── store/             # Zustand state management slices
-├── services/          # API calls (e.g., Gemini integration)
-└── utils/             # Helper functions and hooks
-```
-
----
-
-## 🎨 Design Case Study
-
-The full UI/UX design process, wireframes, and visual design decisions for FlowWise are documented on Behance.
-
-> **[📐 View the FlowWise Case Study on Behance →](https://www.behance.net/gallery/247562999/Flow-Wise-Case-Study)**
-
----
-
-## 🤝 Contributing
-
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-Distributed under the MIT License. See `LICENSE` for more information.
-
----
-<div align="center">
-  <b>Built with ❤️ by the FlowWise Team</b>
-</div>
-
-
-## Web showcase (phone-frame walkthrough)
-
-The branch `showcase/web-phone-demo` runs the real React Native app in the browser, inside a phone frame, with every screen explained beside it.
-
-- `showcase/` is the page (frame, navigator, notes). **Edit `showcase/notes.js` to change the explanations.**
-- `demo/` holds web-only stand-ins (in-memory SQLite, mock sign-in, notification toasts, seed data). `metro.config.js` swaps them in for the **web platform only**; iOS/Android builds are unchanged.
-- `app/_layout.tsx` mounts `demo/Bridge`, which reports the current screen to the page and lets the page jump between screens.
+The web walkthrough runs the real app in a phone frame, with sample data and a stand-in for sign-in:
 
 ```bash
-npm run serve:web   # build and serve at http://localhost:3000
+npm run serve:web   # http://localhost:3000
 ```
 
-Deploy on Vercel by importing the repo. `vercel.json` already sets the install, build and output directory; no environment variables are needed.
+The sample data and stand-ins in `demo/` are swapped in for web only, by `metro.config.js`. They aren't part of the iOS or Android app.
+
+## Under the hood
+
+| Part | Built with |
+| --- | --- |
+| App | Expo SDK 54, React Native 0.81, React 19, TypeScript |
+| Navigation | Expo Router |
+| Data | Expo SQLite. Amounts are stored as whole paise, so there are no rounding errors from decimals |
+| State | Zustand |
+| Sign-in | Clerk |
+| Tips | Gemini 2.5 Flash, cached for a day |
+| Icons and type | Solar Icons, DM Sans, Syne |
+
+```text
+app/           Screens and routes
+components/    Shared UI, plus the pieces of Home and the expense sheet
+db/            Tables, migrations and queries
+utils/         Money, date and mood calculations
+services/      Gemini, notifications, signing out
+store/         Signed-in user and profile
+hooks/         Loading, reduced motion, safe areas
+test/          Unit, database and full-app tests
+demo/          Web-only sample data and stand-ins
+showcase/      The web walkthrough page
+docs/          Upgrade plan, screenshots, this README's media
+```
+
+### Tests
+
+```bash
+npm test
+npm run typecheck
+```
+
+The tests cover the money maths, run the real queries against a real SQLite engine, and drive the real screens from first setup to a saved expense, with a stand-in for Clerk. Each one runs under both the iOS and Android presets.
+
+[`mobile-build.yml`](./.github/workflows/mobile-build.yml) runs them on every pull request, then builds apps you can download for the iOS simulator and Android emulator. It needs `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` as a repository variable.
+
+## Contributing
+
+Issues and pull requests are welcome. Read [`DESIGN.md`](./DESIGN.md) before changing a screen, and run `npm test` and `npm run typecheck` before you open a pull request.
+
+Next up: [moving to Expo SDK 58](./docs/upgrade-plan.md).
+
+## License
+
+MIT. Icons are [Solar Icons](https://solar-icons.dev) by 480 Design, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
