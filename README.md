@@ -18,6 +18,12 @@ FlowWise works the other way round. It takes your month, sets the rent aside, an
 
 It's an iOS and Android app built with React Native and Expo, designed for people in India who are paid monthly and pay by UPI all day.
 
+## Launch video
+
+[![FlowWise launch video. Opens the portfolio page with the player.](docs/brag.jpg)](https://anubhx.runs-on.dev/#/works/flowwise)
+
+Watch it on [my portfolio](https://anubhx.runs-on.dev/#/works/flowwise) or download [docs/brag.mp4](docs/brag.mp4). About 20 seconds, with sound.
+
 ## Screens
 
 | Today | Add expense | Over for today | Spending | Goals |
